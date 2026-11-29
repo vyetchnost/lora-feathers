@@ -8,8 +8,8 @@ set -euo pipefail
 
 CLI_VERSION=1.5.1           # arduino-cli
 ADAFRUIT_AVR=1.4.15         # adafruit:avr  (Feather 32u4; uses arduino:avr's core files)
-ADAFRUIT_SAMD=1.7.18        # adafruit:samd (Feather M0)
-ARDUINO_AVR=""              # arduino:avr, needed by adafruit:avr; "" = newest (logged)
+ADAFRUIT_SAMD=1.7.17        # adafruit:samd (Feather M0)
+ARDUINO_AVR=1.8.8           # arduino:avr, needed by adafruit:avr
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 TC="$ROOT/.toolchain"
@@ -57,9 +57,18 @@ YAML
 
 A="$CLI --config-file $TC/arduino-cli.yaml"
 $A core update-index
-$A core install "arduino:avr${ARDUINO_AVR:+@$ARDUINO_AVR}"
-$A core install "adafruit:avr@$ADAFRUIT_AVR"
-$A core install "adafruit:samd@$ADAFRUIT_SAMD"
+
+install() {   # platform[@version]
+  if ! $A core install "$1"; then
+    echo "== $1 is not in the board index. Versions it has:"
+    $A core search "${1%@*}" --all
+    echo "== pin one of these at the top of tools/setup.sh and run it again"
+    exit 1
+  fi
+}
+install "arduino:avr${ARDUINO_AVR:+@$ARDUINO_AVR}"
+install "adafruit:avr@$ADAFRUIT_AVR"
+install "adafruit:samd@$ADAFRUIT_SAMD"
 
 echo "== installed"
 $A version
