@@ -280,10 +280,47 @@ via CFG over the air; C drops a numbered marker. Each PING carries the
 handheld's view, so `tools/link.py walk` on the Pi logs the walk from the
 base station's side.
 
+### The first walk (11:19–11:39, about a block, 5 dBm throughout)
+
+The handheld worked first time: display the right way up, the fuel gauge
+answering (56 % at 3.86 V), PING 46 ms on air as the formula says for
+14 bytes, round trip 85 ms. Then a 20-minute walk with the base station
+logging (`tools/link.py walk`), all of it at 5 dBm: B never got pressed.
+
+| Stretch | Minutes | Base heard | Weakest RSSI / SNR the base decoded |
+|---|---|---|---|
+| SF7, walking out | 0 – 9.5 | 562 / 573 (98 %) | −112 dBm / −7.25 dB |
+| SF9 | 9.5 – 10.7 | 53 / 74 (72 %) | −120 / −14.75 |
+| SF11 | 10.8 – 16.4 | 133 / 147 (90 %) | −122 / −17.75 |
+| SF12 | 16.5 – 17.3 | 9 / 12 (75 %) | −125 / −18.75 |
+| SF7 again, walking back | 17.3 – 19.8 | 130 / 148 (88 %) | −114 / −9.75 |
+
+Markers: #1 at 8 min (−83 dBm), #2 at 9 min (−99, SNR dropping to +5),
+#3 just after switching to SF9 (−99), #4 and #5 on SF11 at −115 dBm and
+about −10 dB SNR, #6 at 16 min (−111).
+
+- **Each spreading factor gave out where the datasheet says.** The
+  weakest packets decoded sit right at each SF's demodulation floor:
+  −7.5 dB for SF7, −12.5 for SF9, −17.5 for SF11, −20 for SF12 (we saw
+  −7.25, −14.75, −17.75, −18.75). That's the processing gain of LoRa:
+  every step of SF buys about 2.5 dB of SNR below the noise.
+- **The reading of "a hard time on SF12"** is that 12 pings in 50 s are too
+  few to say much: at SF12 each PING is a second on air and the cycle is
+  almost 4 s, so a bad patch costs a large share. The base still decoded
+  down to −125 dBm.
+- **Button A wraps from SF12 back to SF7.** The last stretch ran at SF7 from
+  −109 dBm on the way home, with 12 % lost: the walk's one UX trap.
+  *Fixed:* A and B now step up and stop at the top (SF12, 17 dBm); holding
+  either for 0.7 s steps back down. Buttons are also watched while waiting
+  for a PONG, so a press during a slow SF12 exchange isn't missed.
+- Two CRC-bad frames of 62 bytes at SF7 near the end weren't ours (we send
+  14): noise decoded as a header, or someone else's LoRa.
+- The battery went from 56 % to 54 % in 20 minutes of pinging every second.
+
 ## Next steps
 
-1. Small ones from part two: the M0 away from the Pi's USB noise; a longer
-   outdoor range test, maybe at SF12 / 17 dBm.
+1. Another walk with B at 17 dBm (about 10 dB more, judging by the two-rooms
+   sweep); the M0 away from the Pi's USB noise.
 2. **Bare-metal, one layer at a time:** SPI first (SERCOM4 on the M0, the
    SPI peripheral on the 32u4) behind the same `lf_hal`, then pins and
    timing, then USB serial, then startup code and our own linker scripts.

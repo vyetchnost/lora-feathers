@@ -3,9 +3,14 @@
  * 32u4 running `node`, plugged into the Pi) and shows the link and the
  * battery, so you can walk until the link gives out.
  *
- *   A (pin 9)  next spreading factor: 7, 9, 11, 12 (sets the base over the air)
- *   B (pin 6)  next power: 2, 10, 17 dBm
+ *   A (pin 9)  spreading factor up: 7, 9, 11, 12; hold A to go back down
+ *   B (pin 6)  power up: 2, 10, 17 dBm; hold B to go back down
  *   C (pin 5)  drop a numbered marker (shows in the base station's log)
+ *
+ * A and B stop at the ends instead of wrapping, so a press at SF12 or
+ * 17 dBm never drops you to the weakest setting mid-walk. Buttons are
+ * also watched while waiting for a PONG, so a press during a long SF12
+ * exchange isn't lost; the change happens right after it.
  *
  * Each PING carries this board's view: the RSSI/SNR of the last PONG, the
  * battery %, and the marker, so `tools/link.py watch` on the Pi logs the walk.
@@ -54,6 +59,8 @@ static const char *snr_str(int8_t q4, char *out)
     snprintf(out, 8, "%c%d.%d", t < 0 ? '-' : '+', (t < 0 ? -t : t) / 10, (t < 0 ? -t : t) % 10);
     return out;
 }
+
+static void buttons_poll(void);
 
 static void set_status(const char *s) { strncpy(status, s, sizeof status - 1); }
 
@@ -145,6 +152,7 @@ static int wait_reply(uint8_t type, uint8_t s, uint32_t timeout, uint8_t *pl, lf
     uint32_t t0 = millis();
     uint8_t b[32];
     while (millis() - t0 < timeout) {
+        buttons_poll();
         if (lf_radio_rx_poll(b, sizeof b, info) < 0) continue;
         if (!info->crc_ok || info->len < LF_HDR || b[0] != LF_MY_ID) continue;
         if (b[3] == type && b[2] == s) {
@@ -220,32 +228,76 @@ static void ping_once(void)
     }
 }
 
-static int pressed(uint8_t pin)
+enum { ACT_NONE, ACT_SF_UP, ACT_SF_DOWN, ACT_DBM_UP, ACT_DBM_DOWN, ACT_MARK };
+#define LONG_MS 700
+
+typedef struct {
+    uint8_t pin, short_act, long_act;
+    uint8_t down, long_fired;
+    uint32_t t;
+} button;
+
+static button btns[3] = {
+    { BTN_A, ACT_SF_UP,  ACT_SF_DOWN,  0, 0, 0 },
+    { BTN_B, ACT_DBM_UP, ACT_DBM_DOWN, 0, 0, 0 },
+    { BTN_C, ACT_MARK,   ACT_MARK,     0, 0, 0 },
+};
+static uint8_t pending;                         /* one queued action */
+
+/* Short press: action on release. Long press: action once, at LONG_MS,
+ * while still held. Called from the main loop and from every wait. */
+static void buttons_poll(void)
 {
-    static uint8_t was[32];
-    int now = digitalRead(pin) == LOW;
-    int edge = now && !was[pin];
-    was[pin] = (uint8_t)now;
-    return edge;
+    for (uint8_t i = 0; i < 3; i++) {
+        button *b = &btns[i];
+        int now = digitalRead(b->pin) == LOW;
+        if (now && !b->down) {
+            b->down = 1; b->long_fired = 0; b->t = millis();
+        } else if (now && b->down && !b->long_fired && millis() - b->t >= LONG_MS) {
+            b->long_fired = 1;
+            if (!pending) pending = b->long_act;
+        } else if (!now && b->down) {
+            b->down = 0;
+            if (!b->long_fired && millis() - b->t >= 30 && !pending) pending = b->short_act;
+        }
+    }
 }
 
-static void buttons(void)
+static int step_index(const uint8_t *v, uint8_t n, uint8_t x)
 {
-    if (pressed(BTN_A)) {
-        uint8_t i = 0;
-        while (i < sizeof sf_steps && sf_steps[i] != cfg.sf) i++;
-        change_cfg(sf_steps[(i + 1) % sizeof sf_steps], cfg.tx_dbm);
+    for (uint8_t i = 0; i < n; i++) if (v[i] == x) return i;
+    return 0;
+}
+
+static void do_action(uint8_t act)
+{
+    int i;
+    switch (act) {
+    case ACT_SF_UP:
+    case ACT_SF_DOWN:
+        i = step_index(sf_steps, sizeof sf_steps, cfg.sf) + (act == ACT_SF_UP ? 1 : -1);
+        if (i < 0) set_status("SF7 is the lowest");
+        else if (i >= (int)sizeof sf_steps) set_status("SF12 max; hold A: down");
+        else change_cfg(sf_steps[i], cfg.tx_dbm);
+        break;
+    case ACT_DBM_UP:
+    case ACT_DBM_DOWN: {
+        int j = 0;
+        while (j < (int)sizeof dbm_steps && dbm_steps[j] != cfg.tx_dbm) j++;
+        if (j == (int)sizeof dbm_steps) j = 0;
+        j += (act == ACT_DBM_UP ? 1 : -1);
+        if (j < 0) set_status("2 dBm is the lowest");
+        else if (j >= (int)sizeof dbm_steps) set_status("17 dBm max; hold B: down");
+        else change_cfg(cfg.sf, dbm_steps[j]);
+        break;
     }
-    if (pressed(BTN_B)) {
-        uint8_t i = 0;
-        while (i < sizeof dbm_steps && dbm_steps[i] != cfg.tx_dbm) i++;
-        change_cfg(cfg.sf, dbm_steps[(i + 1) % sizeof dbm_steps]);
-    }
-    if (pressed(BTN_C)) {
+    case ACT_MARK:
         mark++;
         snprintf(status, sizeof status, "marker %u", mark);
         Serial.print(F("mark ")); Serial.println(mark);
+        break;
     }
+    draw();
 }
 
 void setup()
@@ -283,7 +335,12 @@ void loop()
 {
     static uint32_t last_ping, last_batt;
     uint32_t interval = 1000;
-    buttons();
+    buttons_poll();
+    if (pending) {
+        uint8_t act = pending;
+        pending = 0;
+        do_action(act);
+    }
     if (last_air && 3 * last_air + 300 > interval) interval = 3 * last_air + 300;
     if (millis() - last_ping >= interval) {
         last_ping = millis();
