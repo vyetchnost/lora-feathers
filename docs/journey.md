@@ -317,10 +317,44 @@ about −10 dB SNR, #6 at 16 min (−111).
   14): noise decoded as a header, or someone else's LoRa.
 - The battery went from 56 % to 54 % in 20 minutes of pinging every second.
 
+### The second walk (13:33–13:52, about 400 yards, over a slight hill)
+
+New firmware: A and B stop at the ends, and holding them steps down. This
+time B went to 17 dBm before leaving, then A up to SF11 and later SF12.
+
+| Stretch | Minutes | Base heard | RSSI range / weakest SNR |
+|---|---|---|---|
+| SF7, 5 → 17 dBm, at the house | 0 – 1.7 | 101 / 101 | −56 … −35 dBm |
+| SF11, 17 dBm, walking out | 1.8 – 8.4 | 167 / 174 (96 %) | down to −116 dBm / −15.0 dB |
+| SF12, 17 dBm, to ~400 yd and over the rise | 8.5 – 12.0 | 51 / 55 (93 %) | down to −120 dBm / −17.0 dB |
+| *nothing heard; both ends fall back to SF7 / 5 dBm* | 12.0 – 14.4 | — | — |
+| SF7, 5 dBm, walking back | 14.4 – 14.8 | 10 / 26 (38 %) | −109 … −104 / −9.0 |
+| SF11, 17 dBm | 15.0 – 16.4 | 37 / 38 (97 %) | −108 … −92 |
+| trying the new buttons, then SF11, 10 dBm home | 16.5 – 19.3 | 72 / 72 | −118 … −59 |
+
+- **The furthest point: ~400 yards over a rise, SF12 at 17 dBm,** decoding
+  down to −120 dBm at −17 dB SNR, 3 dB above SF12's −20 dB floor. Past that
+  the link went quiet.
+- **The fallback did its job on its own.** After 20 s of silence on SF12 /
+  17 dBm, the base logged `reverting to default settings`; the handheld did
+  the same, and when the walk back brought the signal up to −109 dBm they
+  found each other on SF7 again, without a button press.
+- **The path loss is mostly terrain.** 17 dBm out and −120 dBm in is 137 dB
+  of path loss. Free space at 915 MHz over 365 m accounts for about 83 dB;
+  the other ~54 dB is the ground, the rise, houses in the way and antennas
+  at hand and desk height. That's why LoRa range figures depend so much
+  on antenna height.
+- **Power, measured again in the field:** at the same spot, SF11 at 5, 10
+  and 17 dBm read −105, −99 and −95 dBm at the base: +6 and +4 dB, about
+  10 dB for the full 12 dB of setting, as indoors.
+- **The new buttons worked:** holding A stepped SF12 → SF11 and SF11 → SF9,
+  holding B stepped 17 → 10 dBm, each confirmed by the base.
+
 ## Next steps
 
-1. Another walk with B at 17 dBm (about 10 dB more, judging by the two-rooms
-   sweep); the M0 away from the Pi's USB noise.
+1. Raise the base station's antenna (a window, an upstairs room) and walk
+   the same route: height should buy back much of the terrain loss. The M0
+   away from the Pi's USB noise.
 2. **Bare-metal, one layer at a time:** SPI first (SERCOM4 on the M0, the
    SPI peripheral on the 32u4) behind the same `lf_hal`, then pins and
    timing, then USB serial, then startup code and our own linker scripts.
