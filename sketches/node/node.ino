@@ -248,7 +248,12 @@ void setup()
 
 void loop()
 {
+    static uint32_t beat;
     poll_radio(0, 0, 0, 0, 0);
+    if (millis() - beat > 4000) {               /* heartbeat: alive and looping */
+        beat = millis();
+        digitalWrite(LED_BUILTIN, HIGH); delay(15); digitalWrite(LED_BUILTIN, LOW);
+    }
     if (!cfg_is_default() && millis() - last_heard > LF_REVERT_MS) {
         Serial.println(F("note reverting to default settings (nothing heard)"));
         apply_cfg(&cfg_default);

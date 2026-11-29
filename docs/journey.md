@@ -182,10 +182,77 @@ no port is open. Two additions:
 The 32u4 also answers a PING before printing it now, which takes the fixed
 part of the round trip down.
 
+### Two rooms away (10:01, 32u4 on a wall plug)
+
+A power bank was the first try. It switched itself off within a minute:
+an idle Feather listening on the radio draws too little current to keep
+many banks awake. The first ten pings before it cut out read −77 dBm.
+
+| SF | dBm | RTT | RSSI M0→32u4 | SNR | RSSI 32u4→M0 | SNR |
+|---|---|---|---|---|---|---|
+| 7 | 2 | 91 ms | −78 | 9.4 | −82 | 9.3 |
+| 7 | 10 | 91 | −70 | 9.5 | −74 | 9.1 |
+| 7 | 17 | 91 | −66 | 9.4 | −69 | 9.2 |
+| 9 | 2 | 297 | −80 | 12.7 | −86 | 11.7 |
+| 9 | 10 | 297 | −72 | 11.2 | −78 | 11.5 |
+| 9 | 17 | 297 | −68 | 10.9 | −74 | 11.6 |
+| 11 | 2 | 1183 | −81 | 13.8 | −87 | 10.8 |
+| 11 | 10 | 1183 | −74 | 13.0 | −80 | 12.3 |
+| 11 | 17 | 1183 | −69 | 11.8 | −74 | 12.6 |
+
+90 of 90 plus a 20-ping run at the defaults (−79 / −75 dBm): nothing lost.
+The sweep ran entirely over the air: every settings change went through
+`rcfg` at the first try.
+
+- **About 48 dB of walls and distance.** Same settings, desk versus two
+  rooms: −30 → −78 dBm one way, −26 → −82 the other.
+- **Now power shows.** 2 → 10 dBm adds exactly 8 dB at the receiver, as it
+  should. 10 → 17 dBm adds only 4–5 dB of the 7: the RFM95's amplifier
+  gives a little less than its setting near the top.
+- **The asymmetry flipped,** so it isn't the boards. On the desk the M0
+  heard the 32u4 5–7 dB louder; here it hears it 4–6 dB quieter. A
+  difference that changes sign when a board moves comes from the antennas'
+  orientation and reflections, not from one radio being weaker.
+- **Plenty of margin.** SF7 at 2 dBm still has +9 dB SNR at −82 dBm. The
+  datasheet's SF7/125 kHz sensitivity is about −123 dBm, some 40 dB below.
+- Answering before printing took 2–3 ms off every round trip
+  (93 → 91, 299 → 297, 1186 → 1183 ms).
+
+### The backyard shed (10:12, through the house's outside wall)
+
+| SF | dBm | RTT | RSSI M0→32u4 | SNR | RSSI 32u4→M0 | SNR |
+|---|---|---|---|---|---|---|
+| 7 | 2 | 91 ms | −92 | 9.2 | −95 | 7.3 |
+| 7 | 10 | 91 | −84 | 9.6 | −88 | 8.9 |
+| 7 | 17 | 91 | −80 | 9.7 | −83 | 9.2 |
+| 9 | 2 | 297 | −94 | 11.5 | −99 | 9.3 |
+| 9 | 10 | 297 | −86 | 13.1 | −91 | 9.9 |
+| 9 | 17 | 297 | −83 | 10.9 | −87 | 9.7 |
+| 11 | 2 | 1183 | −93 | 12.4 | −97 | 10.6 |
+| 11 | 10 | 1183 | −86 | 13.9 | −91 | 10.7 |
+| 11 | 17 | 1183 | −82 | 11.5 | −86 | 10.8 |
+
+The sweep got 90 of 90. A 50-ping run at the defaults lost one (−92 / −90 dBm).
+
+- **About 14 dB below two rooms,** 62 dB below the desk, and still roughly
+  28 dB above SF7's sensitivity at the lowest power. The single lost ping
+  was the first loss of the day: 1 of 400 pings (260 with a board away).
+- **SNR has started to move,** and on the M0's side first: 7.3 dB at SF7
+  and 2 dBm, while the 32u4 reads 9.2 at a similar level. The M0 sits next
+  to the Pi, its SSD and a USB hub; a noisier spot raises the floor its
+  receiver works against. Worth checking with the M0 on a long USB cable.
+- **The asymmetry stays at 3–5 dB** in the 32u4's favour, as at two rooms.
+
+| Where | RSSI at SF7, 5 dBm (or 2 dBm*) | Loss |
+|---|---|---|
+| Desk, about 1 m | −26 / −30 dBm | 0 / 140 |
+| Two rooms | −79 / −75 | 0 / 110 |
+| Shed | −92 / −90 (−95 / −92*) | 1 / 140 |
+
 ## Next steps
 
-1. Small ones from part two: a swap test for the 5–7 dB asymmetry; a sweep
-   across the house.
+1. Small ones from part two: the M0 away from the Pi's USB noise; a longer
+   outdoor range test, maybe at SF12 / 17 dBm.
 2. **Bare-metal, one layer at a time:** SPI first (SERCOM4 on the M0, the
    SPI peripheral on the 32u4) behind the same `lf_hal`, then pins and
    timing, then USB serial, then startup code and our own linker scripts.
