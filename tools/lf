@@ -25,8 +25,13 @@ load_board() {
 # doesn't matter. An explicit /dev/... argument always wins.
 find_port() {   # board-or-port
   case "$1" in /dev/*) echo "$1"; return ;; esac
-  local pat; case "$1" in m0) pat='[Mm]0' ;; 32u4) pat='32u4' ;; *) pat="$1" ;; esac
-  local p; p=$(ls /dev/serial/by-id/ 2>/dev/null | grep -E "$pat" | head -1)
+  # M0 (app and bootloader) has "Feather_M0" in its name; the 32u4 shows up as
+  # "Adafruit_Feather" (bootloader) or "Feather_32u4" (app): any Feather but M0.
+  local p; case "$1" in
+    m0)   p=$(ls /dev/serial/by-id/ 2>/dev/null | grep -E 'M0' | head -1) ;;
+    32u4) p=$(ls /dev/serial/by-id/ 2>/dev/null | grep -i 'feather' | grep -v 'M0' | head -1) ;;
+    *)    p=$(ls /dev/serial/by-id/ 2>/dev/null | grep -E "$1" | head -1) ;;
+  esac
   [ -n "$p" ] || { echo "no USB serial port for '$1'; connected:" >&2; ls -l /dev/serial/by-id/ >&2 2>/dev/null; exit 1; }
   readlink -f "/dev/serial/by-id/$p"
 }
