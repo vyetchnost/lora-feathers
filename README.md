@@ -52,6 +52,12 @@ tools/link.py send m0 "hello"
 tools/link.py watch                      # everything both boards print
 ```
 
+Range tests with one board away: leave `node` on the 32u4, power it from any
+USB charger elsewhere, and keep the M0 on the Pi. `ping` and `sweep` then run
+against the far board over the air; `sweep` changes its settings with `rcfg`,
+and both boards drop back to the defaults after 20 s without hearing each
+other, so a failed step never strands the far board.
+
 ## Docs
 
 `docs/journey.md`: how it went, what broke, measurements.

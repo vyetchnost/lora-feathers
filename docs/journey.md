@@ -163,10 +163,29 @@ settling.
 
 ---
 
+### Taking one board away
+
+To measure across the house, the 32u4 has to work on a USB charger with no
+host, and its settings still have to follow the sweep. `node` already
+runs without a host: it waits 3 s for one, and the core drops output when
+no port is open. Two additions:
+
+- **CFG over the air.** `rcfg <sf> <bw> <cr> <dbm>` on the M0 sends a CFG
+  packet; the 32u4 answers CFG_ACK with the old settings, then switches,
+  and so does the M0. Three tries before giving up.
+- **A way back.** A board on non-default settings that hears nothing for
+  20 s returns to the defaults. Both boards do this, so after a failed
+  change (or an ACK lost on the way back) they meet again on SF7.
+
+`link.py` now works with whichever boards are on USB: with only the M0,
+`sweep` uses `rcfg`, waits out the 20 s after a failed step and skips it.
+The 32u4 also answers a PING before printing it now, which takes the fixed
+part of the round trip down.
+
 ## Next steps
 
-1. Small ones from part two: answer a PING before printing it; a swap test
-   for the 5–7 dB asymmetry; a sweep across the house.
+1. Small ones from part two: a swap test for the 5–7 dB asymmetry; a sweep
+   across the house.
 2. **Bare-metal, one layer at a time:** SPI first (SERCOM4 on the M0, the
    SPI peripheral on the 32u4) behind the same `lf_hal`, then pins and
    timing, then USB serial, then startup code and our own linker scripts.

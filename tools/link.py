@@ -6,6 +6,12 @@
     tools/link.py ping [--from m0] [-n 20] [--interval 1000] [--len 16]
     tools/link.py sweep [--sf 7,9,11] [--dbm 2,5,10] [-n 10]
 
+With only one board plugged in (the other on a USB charger elsewhere, running
+the same node sketch), ping and sweep still work: the far board answers
+PINGs by itself, and sweep changes its settings over the air (rcfg). If a
+change doesn't get through, both boards drop back to the defaults after
+20 s of silence and the sweep goes on.
+
 ping and sweep print a summary and write every line from both boards to
 logs/<time>-<cmd>.log, plus logs/<time>-<cmd>.csv with one row per ping.
 Only the standard library: ports are opened raw with termios, found by USB
@@ -23,9 +29,7 @@ def find_port(board):
         hits = [n for n in names if "M0" in n]
     else:
         hits = [n for n in names if "feather" in n.lower() and "M0" not in n]
-    if not hits:
-        sys.exit(f"no USB serial port for {board}; have: {names}")
-    return os.path.realpath(hits[0])
+    return os.path.realpath(hits[0]) if hits else None
 
 
 class Board:
@@ -88,16 +92,36 @@ def open_all(cmd):
     stamp = time.strftime("%Y%m%d-%H%M%S")
     base = os.path.join(ROOT, "logs", f"{stamp}-{cmd}")
     log = open(base + ".log", "w", buffering=1)
-    boards = {n: Board(n, log) for n in ("m0", "32u4")}
+    boards = {n: Board(n, log) for n in ("m0", "32u4") if find_port(n)}
+    if not boards:
+        sys.exit("no Feathers on USB")
+    print("connected: " + ", ".join(boards) + ("" if len(boards) == 2 else "  (the other one over the air only)"))
     return boards, base
 
 
-def set_cfg(boards, sf, bw, cr, dbm):
-    for b in boards.values():
-        b.send(f"cfg {sf} {bw} {cr} {dbm}")
-        _, line = pump([b], lambda n, l: l.startswith(("cfg ", "err")), 3, echo=False)
-        if not line or line.startswith("err"):
-            sys.exit(f"{b.name}: cfg failed: {line}")
+REVERT_S = 20
+
+
+def set_cfg(boards, sf, bw, cr, dbm, src="m0"):
+    """Both boards on USB: set each directly. One board: set the far one over
+    the air first (rcfg), then ours. Returns False if the far board missed it."""
+    if len(boards) == 2:
+        for b in boards.values():
+            b.send(f"cfg {sf} {bw} {cr} {dbm}")
+            _, line = pump([b], lambda n, l: l.startswith(("cfg ", "err")), 3, echo=False)
+            if not line or line.startswith("err"):
+                sys.exit(f"{b.name}: cfg failed: {line}")
+        return True
+    b = boards[src]
+    b.send(f"rcfg {sf} {bw} {cr} {dbm}")
+    _, line = pump([b], lambda n, l: l.startswith(("cfg ", "err")), 15, echo=False)
+    if line and line.startswith("cfg "):
+        return True
+    print(f"  far board didn't confirm ({line}); both go back to defaults after {REVERT_S} s")
+    b.send("cfg 7 7 1 5")
+    pump([b], lambda n, l: l.startswith(("cfg ", "err")), 3, echo=False)
+    time.sleep(REVERT_S + 2)
+    return False
 
 
 def run_ping(boards, src, n, interval, length, csv=None, label="", cfg=None):
@@ -166,6 +190,8 @@ def main():
     a = ap.parse_args()
 
     boards, base = open_all(a.cmd)
+    if getattr(a, "src", None) and a.src not in boards:
+        sys.exit(f"--from {a.src}: that board isn't on USB here")
     if a.cmd == "watch":
         print("watching both boards, Ctrl-C to stop")
         try:
@@ -190,13 +216,15 @@ def main():
         table = []
         for sf in [int(x) for x in a.sf.split(",")]:
             for dbm in [int(x) for x in a.dbm.split(",")]:
-                set_cfg(boards, sf, a.bw, a.cr, dbm)
                 label = f"sf{sf}-bw{a.bw}-cr{a.cr}-{dbm}dBm"
+                if not set_cfg(boards, sf, a.bw, a.cr, dbm, a.src):
+                    print(f"{label}: skipped (far board unreachable at these settings)")
+                    continue
                 iv = max(a.interval, int(3 * airtime_ms(a.len, sf, a.bw, a.cr)) + 300)
                 res = run_ping(boards, a.src, a.n, iv, a.len, csv, label)
                 print(f"{label}: " + summary(a.src, res, (sf, a.bw, a.cr), a.len))
                 table.append((label, res))
-        set_cfg(boards, 7, 7, 1, 5)            # back to the default
+        set_cfg(boards, 7, 7, 1, 5, a.src)     # back to the default
         print("\nlabel                     got   rtt   air  theory  rssi->  snr->  rssi<-  snr<-")
         for label, r in table:
             sf = int(label.split("-")[0][2:])

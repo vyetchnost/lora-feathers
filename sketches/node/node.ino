@@ -11,8 +11,8 @@
  *
  * Runs with no host attached (USB charger): output is simply dropped.
  * Settings changed over the air fall back to the defaults after
- * LF_REVERT_MS without hearing a packet. Commands print one line each. */
-/* (end of command list)
+ * LF_REVERT_MS without hearing a packet (on both boards, so they meet
+ * again on the defaults).
  *
  * Every output line is "<word> key=value ...", for tools/link.py. */
 #include <SPI.h>
@@ -204,7 +204,9 @@ static void command(char *c)
         apply_cfg(&c);
     } else if (!strcmp(c, "rcfg")) {
         unsigned int sf = cfg.sf, bw = cfg.bw, cr = cfg.cr; int dbm = cfg.tx_dbm;
-        uint8_t pl[4], s = ++seq;
+        uint8_t pl[4], s;
+        if (!++seq) ++seq;                      /* 0 means "no ack yet" */
+        s = seq;
         sscanf(arg, "%u %u %u %d", &sf, &bw, &cr, &dbm);
         if (sf < 7 || sf > 12 || bw > LF_BW_500K || cr < 1 || cr > 4) {
             Serial.println(F("err bad cfg"));
