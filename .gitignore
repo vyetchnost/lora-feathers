@@ -2,3 +2,5 @@
 .toolchain/
 build/
 *.log
+logs/
+__pycache__/

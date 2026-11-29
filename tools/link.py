@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""Drive both Feathers running sketches/node and measure the LoRa link.
+
+    tools/link.py watch                       print everything both boards say
+    tools/link.py send m0 "hello 32u4"        one DATA packet
+    tools/link.py ping [--from m0] [-n 20] [--interval 1000] [--len 16]
+    tools/link.py sweep [--sf 7,9,11] [--dbm 2,5,10] [-n 10]
+
+ping and sweep print a summary and write every line from both boards to
+logs/<time>-<cmd>.log, plus logs/<time>-<cmd>.csv with one row per ping.
+Only the standard library: ports are opened raw with termios, found by USB
+name like tools/lf. Close any `tools/lf monitor` first.
+"""
+import argparse, glob, os, re, select, statistics, sys, termios, time, tty
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BW_HZ = [7800, 10400, 15600, 20800, 31250, 41700, 62500, 125000, 250000, 500000]
+
+
+def find_port(board):
+    names = sorted(glob.glob("/dev/serial/by-id/*"))
+    if board == "m0":
+        hits = [n for n in names if "M0" in n]
+    else:
+        hits = [n for n in names if "feather" in n.lower() and "M0" not in n]
+    if not hits:
+        sys.exit(f"no USB serial port for {board}; have: {names}")
+    return os.path.realpath(hits[0])
+
+
+class Board:
+    def __init__(self, name, log):
+        self.name, self.log = name, log
+        self.fd = os.open(find_port(name), os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+        tty.setraw(self.fd)
+        termios.tcflush(self.fd, termios.TCIOFLUSH)
+        self.buf = b""
+
+    def send(self, line):
+        os.write(self.fd, line.encode() + b"\n")
+        self.log.write(f"{time.time():.3f} {self.name} << {line}\n")
+
+    def lines(self):
+        try:
+            self.buf += os.read(self.fd, 4096)
+        except BlockingIOError:
+            pass
+        out = []
+        while b"\n" in self.buf:
+            raw, self.buf = self.buf.split(b"\n", 1)
+            s = raw.decode(errors="replace").strip()
+            if s:
+                self.log.write(f"{time.time():.3f} {self.name} >> {s}\n")
+                out.append(s)
+        return out
+
+
+def kv(line):
+    return dict(re.findall(r"(\w+)=(\S+)", line))
+
+
+def pump(boards, until=None, timeout=10.0, echo=True):
+    """Read both boards; return (board, line) when until(board, line) is true."""
+    end = time.time() + timeout
+    fds = {b.fd: b for b in boards}
+    while time.time() < end:
+        r, _, _ = select.select(list(fds), [], [], 0.1)
+        for fd in r:
+            b = fds[fd]
+            for line in b.lines():
+                if echo:
+                    print(f"{b.name:>4} | {line}")
+                if until and until(b.name, line):
+                    return b.name, line
+    return None, None
+
+
+def airtime_ms(nbytes, sf, bw, cr, preamble=8):
+    """Semtech AN1200.13 time on air, explicit header, CRC on."""
+    ts = (1 << sf) / BW_HZ[bw] * 1000
+    de = 1 if ts > 16 else 0
+    n = 8 + max(-(-(8 * nbytes - 4 * sf + 28 + 16) // (4 * (sf - 2 * de))) * (cr + 4), 0)
+    return (preamble + 4.25 + n) * ts
+
+
+def open_all(cmd):
+    os.makedirs(os.path.join(ROOT, "logs"), exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    base = os.path.join(ROOT, "logs", f"{stamp}-{cmd}")
+    log = open(base + ".log", "w", buffering=1)
+    boards = {n: Board(n, log) for n in ("m0", "32u4")}
+    return boards, base
+
+
+def set_cfg(boards, sf, bw, cr, dbm):
+    for b in boards.values():
+        b.send(f"cfg {sf} {bw} {cr} {dbm}")
+        _, line = pump([b], lambda n, l: l.startswith(("cfg ", "err")), 3, echo=False)
+        if not line or line.startswith("err"):
+            sys.exit(f"{b.name}: cfg failed: {line}")
+
+
+def run_ping(boards, src, n, interval, length, csv=None, label="", cfg=None):
+    b = boards[src]
+    b.send(f"ping {n} {interval} {length}")
+    rows = []
+    done = False
+    end = time.time() + n * (interval / 1000 + 6) + 5
+    while not done and time.time() < end:
+        name, line = pump(list(boards.values()),
+                          lambda nm, l: nm == src and l.startswith(("pong ", "lost ", "done ")),
+                          timeout=max(1.0, end - time.time()), echo=False)
+        if line is None:
+            break
+        d = kv(line)
+        if line.startswith("pong "):
+            rows.append(("ok", d))
+        elif line.startswith("lost "):
+            rows.append(("lost", d))
+        else:
+            done = True
+    ok = [d for s, d in rows if s == "ok"]
+    res = {"sent": n, "got": len(ok), "loss": 100.0 * (n - len(ok)) / n if n else 0}
+    for k in ("rtt", "rssi", "snr", "far_rssi", "far_snr", "air"):
+        vals = [float(d[k]) for d in ok if k in d]
+        res[k] = statistics.mean(vals) if vals else float("nan")
+        res[k + "_min"] = min(vals) if vals else float("nan")
+        res[k + "_max"] = max(vals) if vals else float("nan")
+    if csv:
+        for s, d in rows:
+            csv.write(",".join([label, s, d.get("seq", ""), d.get("rtt", ""), d.get("air", ""),
+                                d.get("rssi", ""), d.get("snr", ""), d.get("far_rssi", ""),
+                                d.get("far_snr", "")]) + "\n")
+    return res
+
+
+def summary(src, res, cfg=None, length=16):
+    other = "32u4" if src == "m0" else "m0"
+    s = (f"{res['got']}/{res['sent']} pongs ({res['loss']:.0f}% lost)  "
+         f"rtt {res['rtt']:.0f} ms  air {res['air']:.0f} ms")
+    if cfg:
+        s += f" (theory {airtime_ms(length, cfg[0], cfg[1], cfg[2]):.1f})"
+    s += (f"\n    {other}->{src}: rssi {res['rssi']:.0f} dBm ({res['rssi_min']:.0f}..{res['rssi_max']:.0f}), "
+          f"snr {res['snr']:.1f} dB"
+          f"\n    {src}->{other}: rssi {res['far_rssi']:.0f} dBm ({res['far_rssi_min']:.0f}..{res['far_rssi_max']:.0f}), "
+          f"snr {res['far_snr']:.1f} dB")
+    return s
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("watch")
+    p = sub.add_parser("send"); p.add_argument("board", choices=["m0", "32u4"]); p.add_argument("text")
+    for name in ("ping", "sweep"):
+        p = sub.add_parser(name)
+        p.add_argument("--from", dest="src", default="m0", choices=["m0", "32u4"])
+        p.add_argument("-n", type=int, default=20 if name == "ping" else 10)
+        p.add_argument("--interval", type=int, default=1000, help="ms between pings")
+        p.add_argument("--len", type=int, default=16, help="ping packet bytes incl. 4-byte header")
+        if name == "sweep":
+            p.add_argument("--sf", default="7,9,11")
+            p.add_argument("--bw", type=int, default=7, help="index: 7=125 kHz, 8=250, 9=500")
+            p.add_argument("--cr", type=int, default=1)
+            p.add_argument("--dbm", default="2,5,10")
+    a = ap.parse_args()
+
+    boards, base = open_all(a.cmd)
+    if a.cmd == "watch":
+        print("watching both boards, Ctrl-C to stop")
+        try:
+            pump(list(boards.values()), timeout=1e9)
+        except KeyboardInterrupt:
+            pass
+        return
+    if a.cmd == "send":
+        boards[a.board].send("send " + a.text)
+        pump(list(boards.values()), lambda n, l: l.startswith("rx type=3"), 5)
+        return
+
+    csv = open(base + ".csv", "w", buffering=1)
+    csv.write("label,status,seq,rtt_ms,air_ms,rssi,snr,far_rssi,far_snr\n")
+    if a.cmd == "ping":
+        for b in boards.values():
+            b.send("info")
+        pump(list(boards.values()), timeout=1.0, echo=True)
+        res = run_ping(boards, a.src, a.n, a.interval, a.len, csv, "ping")
+        print(summary(a.src, res))
+    else:
+        table = []
+        for sf in [int(x) for x in a.sf.split(",")]:
+            for dbm in [int(x) for x in a.dbm.split(",")]:
+                set_cfg(boards, sf, a.bw, a.cr, dbm)
+                label = f"sf{sf}-bw{a.bw}-cr{a.cr}-{dbm}dBm"
+                iv = max(a.interval, int(3 * airtime_ms(a.len, sf, a.bw, a.cr)) + 300)
+                res = run_ping(boards, a.src, a.n, iv, a.len, csv, label)
+                print(f"{label}: " + summary(a.src, res, (sf, a.bw, a.cr), a.len))
+                table.append((label, res))
+        set_cfg(boards, 7, 7, 1, 5)            # back to the default
+        print("\nlabel                     got   rtt   air  theory  rssi->  snr->  rssi<-  snr<-")
+        for label, r in table:
+            sf = int(label.split("-")[0][2:])
+            print(f"{label:24} {r['got']:2}/{r['sent']:<2} {r['rtt']:5.0f} {r['air']:5.0f} "
+                  f"{airtime_ms(a.len, sf, a.bw, a.cr):7.1f} {r['far_rssi']:6.0f} {r['far_snr']:6.1f} "
+                  f"{r['rssi']:6.0f} {r['snr']:6.1f}")
+    print(f"\nlog: {base}.log\ncsv: {base}.csv")
+
+
+if __name__ == "__main__":
+    main()

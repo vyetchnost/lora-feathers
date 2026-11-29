@@ -41,6 +41,21 @@ tools/lf monitor m0                  # Ctrl-C to quit
 then uploads. If a board stops answering on USB, double-tap its reset
 button: the bootloader starts and waits (the M0's red LED pulses).
 
+## Two-way link (milestone 3)
+
+```
+tools/lf flash node m0 && tools/lf flash node 32u4
+tools/link.py ping -n 20                 # M0 pings the 32u4, summary + logs/
+tools/link.py ping --from 32u4 -n 20
+tools/link.py sweep --sf 7,9,11 --dbm 2,5,10 -n 10
+tools/link.py send m0 "hello"
+tools/link.py watch                      # everything both boards print
+```
+
+## Docs
+
+`docs/journey.md`: how it went, what broke, measurements.
+
 ## Milestones
 
 1. **regcheck**: reset the radio and read `RegVersion` (expect `0x12`), no transmitting.
