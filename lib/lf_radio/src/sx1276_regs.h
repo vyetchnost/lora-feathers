@@ -17,6 +17,7 @@
 #define REG_IRQ_FLAGS_MASK       0x11
 #define REG_IRQ_FLAGS            0x12
 #define REG_RX_NB_BYTES          0x13
+#define REG_HOP_CHANNEL          0x1C   /* bit 6: CrcOnPayload of the last header */
 #define REG_PKT_SNR_VALUE        0x19
 #define REG_PKT_RSSI_VALUE       0x1A
 #define REG_RSSI_VALUE           0x1B
