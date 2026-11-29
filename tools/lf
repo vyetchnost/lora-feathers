@@ -3,7 +3,7 @@
 #
 #   tools/lf build   <sketch> <32u4|m0>           compile into build/<board>/<sketch>
 #   tools/lf flash   <sketch> <32u4|m0> [port]    compile, then upload (1200-baud reset)
-#   tools/lf monitor [port]                       raw serial view (Ctrl-C to quit)
+#   tools/lf monitor <32u4|m0|port>               raw serial view (Ctrl-C to quit)
 #   tools/lf ports                                list boards the toolchain can see
 #
 # <sketch> is a folder under sketches/. Board settings come from <board>/board.env;
@@ -21,6 +21,16 @@ load_board() {
   DEFS="-DRADIO_CS=$RADIO_CS -DRADIO_RST=$RADIO_RST -DRADIO_IRQ=$RADIO_IRQ"
 }
 
+# Find a board's port by its USB name (/dev/serial/by-id), so ACM0/ACM1 order
+# doesn't matter. An explicit /dev/... argument always wins.
+find_port() {   # board-or-port
+  case "$1" in /dev/*) echo "$1"; return ;; esac
+  local pat; case "$1" in m0) pat='[Mm]0' ;; 32u4) pat='32u4' ;; *) pat="$1" ;; esac
+  local p; p=$(ls /dev/serial/by-id/ 2>/dev/null | grep -E "$pat" | head -1)
+  [ -n "$p" ] || { echo "no USB serial port for '$1'; connected:" >&2; ls -l /dev/serial/by-id/ >&2 2>/dev/null; exit 1; }
+  readlink -f "/dev/serial/by-id/$p"
+}
+
 compile() {   # sketch board
   local sk="$ROOT/sketches/$1"
   [ -d "$sk" ] || { echo "no sketch sketches/$1"; exit 1; }
@@ -36,10 +46,12 @@ cmd=${1:-}; shift || true
 case "$cmd" in
   build)   compile "$1" "$2" ;;
   flash)   compile "$1" "$2"
-           PORT=${3:-/dev/ttyACM0}
+           PORT=$(find_port "${3:-$2}")
+           echo "== uploading to $PORT"
            $A upload --fqbn "$FQBN" -p "$PORT" --input-dir "$OUT" ;;
-  monitor) PORT=${1:-/dev/ttyACM0}
+  monitor) PORT=$(find_port "${1:?board or port}")
+           echo "== $PORT (Ctrl-C to quit)"
            $A monitor -p "$PORT" --config baudrate=115200 ;;
-  ports)   $A board list ;;
+  ports)   $A board list; echo; ls -l /dev/serial/by-id/ 2>/dev/null ;;
   *)       sed -n '2,10p' "$0"; exit 1 ;;
 esac

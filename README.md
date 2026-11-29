@@ -32,9 +32,9 @@ Same script on the Pi (where the boards are plugged in) and on the Mac.
 ```
 tools/setup.sh                       # once
 tools/lf ports                       # which board is on which port
-tools/lf flash regcheck m0 /dev/ttyACM0
-tools/lf flash regcheck 32u4 /dev/ttyACM1
-tools/lf monitor /dev/ttyACM0        # Ctrl-C to quit
+tools/lf flash regcheck m0           # port found by USB name; or add /dev/ttyACMn
+tools/lf flash regcheck 32u4
+tools/lf monitor m0                  # Ctrl-C to quit
 ```
 
 `flash` opens the port at 1200 baud to drop the board into its bootloader,
