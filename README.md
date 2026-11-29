@@ -1,0 +1,49 @@
+# lora-feathers
+
+A LoRa link between two Adafruit Feathers, with our own toolchain set-up,
+our own SX1276 driver, and (eventually) no Arduino underneath.
+
+| Board | MCU | Radio pins (CS / RST / DIO0) | Flashing |
+|---|---|---|---|
+| [Feather 32u4 RFM95](https://www.adafruit.com/product/3078) (`32u4/`) | ATmega32u4, 8 MHz, 32 KB flash, 2.5 KB RAM | 8 / 4 / 7 | Caterina bootloader (avrdude, AVR109) |
+| [Feather M0 RFM95](https://www.adafruit.com/product/3178) (`m0/`) | ATSAMD21G18, 48 MHz, 256 KB flash, 32 KB RAM | 8 / 4 / 3 | SAM-BA bootloader (bossac) |
+
+Both radios are RFM95 modules (Semtech SX1276), run at 915 MHz (US 902–928 MHz ISM band).
+Antennas must be fitted before anything transmits.
+
+## Layout
+
+```
+32u4/board.env, m0/board.env   board settings: FQBN and radio pins
+lib/lf_radio/                  our SX1276 driver: plain C core + hardware layer (lf_hal)
+sketches/<name>/               programs; each builds for either board
+tools/setup.sh                 installs the pinned toolchain into .toolchain/
+tools/lf                       build / flash / monitor
+```
+
+## Toolchain
+
+Everything lives in `.toolchain/` inside the repo (git-ignored): arduino-cli,
+its board cores, and the compilers and flash tools they bring
+(avr-gcc + avrdude, arm-none-eabi-gcc + bossac). Versions are pinned at the
+top of `tools/setup.sh`; `.toolchain/versions.txt` records what was installed.
+Same script on the Pi (where the boards are plugged in) and on the Mac.
+
+```
+tools/setup.sh                       # once
+tools/lf ports                       # which board is on which port
+tools/lf flash regcheck m0 /dev/ttyACM0
+tools/lf flash regcheck 32u4 /dev/ttyACM1
+tools/lf monitor /dev/ttyACM0        # Ctrl-C to quit
+```
+
+`flash` opens the port at 1200 baud to drop the board into its bootloader,
+then uploads. If a board stops answering on USB, double-tap its reset
+button: the bootloader starts and waits (the M0's red LED pulses).
+
+## Milestones
+
+1. **regcheck**: reset the radio and read `RegVersion` (expect `0x12`), no transmitting.
+2. First packet: board A sends, board B receives at 915 MHz; print RSSI, SNR, CRC.
+3. Host tools on the Pi: scripted ping-pong, logs, decoding.
+4. Replace the Arduino layers one at a time, ending bare-metal.

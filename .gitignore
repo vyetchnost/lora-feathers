@@ -1,0 +1,4 @@
+# project-local toolchain (tools/setup.sh) and build output
+.toolchain/
+build/
+*.log

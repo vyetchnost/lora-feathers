@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# lora-feathers build/flash/monitor wrapper around the project-local arduino-cli.
+#
+#   tools/lf build   <sketch> <32u4|m0>           compile into build/<board>/<sketch>
+#   tools/lf flash   <sketch> <32u4|m0> [port]    compile, then upload (1200-baud reset)
+#   tools/lf monitor [port]                       raw serial view (Ctrl-C to quit)
+#   tools/lf ports                                list boards the toolchain can see
+#
+# <sketch> is a folder under sketches/. Board settings come from <board>/board.env;
+# its RADIO_* pins are passed to the compiler as -DRADIO_CS=... etc.
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+TC="$ROOT/.toolchain"
+[ -x "$TC/bin/arduino-cli" ] || { echo "run tools/setup.sh first"; exit 1; }
+A="$TC/bin/arduino-cli --config-file $TC/arduino-cli.yaml"
+
+load_board() {
+  [ -f "$ROOT/$1/board.env" ] || { echo "unknown board '$1' (32u4 or m0)"; exit 1; }
+  # shellcheck disable=SC1090
+  . "$ROOT/$1/board.env"
+  DEFS="-DRADIO_CS=$RADIO_CS -DRADIO_RST=$RADIO_RST -DRADIO_IRQ=$RADIO_IRQ"
+}
+
+compile() {   # sketch board
+  local sk="$ROOT/sketches/$1"
+  [ -d "$sk" ] || { echo "no sketch sketches/$1"; exit 1; }
+  load_board "$2"
+  OUT="$ROOT/build/$2/$1"
+  $A compile --fqbn "$FQBN" --libraries "$ROOT/lib" \
+     --build-property "compiler.cpp.extra_flags=$DEFS" \
+     --build-property "compiler.c.extra_flags=$DEFS" \
+     --output-dir "$OUT" --warnings default "$sk"
+}
+
+cmd=${1:-}; shift || true
+case "$cmd" in
+  build)   compile "$1" "$2" ;;
+  flash)   compile "$1" "$2"
+           PORT=${3:-/dev/ttyACM0}
+           $A upload --fqbn "$FQBN" -p "$PORT" --input-dir "$OUT" ;;
+  monitor) PORT=${1:-/dev/ttyACM0}
+           $A monitor -p "$PORT" --config baudrate=115200 ;;
+  ports)   $A board list ;;
+  *)       sed -n '2,10p' "$0"; exit 1 ;;
+esac
