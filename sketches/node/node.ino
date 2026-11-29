@@ -5,8 +5,14 @@
  *
  *   ping <count> <interval_ms> [len]   send PINGs to the peer, report each PONG
  *   send <text>                        one DATA packet to the peer
- *   cfg <sf> <bw> <cr> <dbm>           change modem settings (both ends must match)
+ *   cfg <sf> <bw> <cr> <dbm>           change this board's modem settings
+ *   rcfg <sf> <bw> <cr> <dbm>          change the peer's over the air, then ours
  *   info                               current settings
+ *
+ * Runs with no host attached (USB charger): output is simply dropped.
+ * Settings changed over the air fall back to the defaults after
+ * LF_REVERT_MS without hearing a packet. Commands print one line each. */
+/* (end of command list)
  *
  * Every output line is "<word> key=value ...", for tools/link.py. */
 #include <SPI.h>
@@ -15,7 +21,10 @@
 #include <lf_proto.h>
 #include <lf_board.h>
 
+static const lf_lora_cfg cfg_default = LF_LORA_DEFAULT;
 static lf_lora_cfg cfg = LF_LORA_DEFAULT;
+static uint32_t last_heard;                     /* millis of the last packet for us */
+static uint8_t cfg_ack_seq;                     /* seq of the last CFG_ACK heard     */
 static uint8_t seq;
 static char line[72];
 static uint8_t line_len;
@@ -33,6 +42,20 @@ static void print_cfg(void)
     Serial.print(F(" bw=")); Serial.print(cfg.bw);
     Serial.print(F(" cr=")); Serial.print(cfg.cr);
     Serial.print(F(" dbm=")); Serial.println(cfg.tx_dbm);
+}
+
+static void apply_cfg(const lf_lora_cfg *c)
+{
+    cfg = *c;
+    lf_radio_lora(&cfg);
+    lf_radio_rx_start();
+    print_cfg();
+}
+
+static int cfg_is_default(void)
+{
+    return cfg.sf == cfg_default.sf && cfg.bw == cfg_default.bw &&
+           cfg.cr == cfg_default.cr && cfg.tx_dbm == cfg_default.tx_dbm;
 }
 
 static uint32_t send_pkt(uint8_t type, uint8_t s, const uint8_t *pl, uint8_t n)
@@ -65,6 +88,15 @@ static uint8_t handle_rx(const uint8_t *b, const lf_rx_info *in, uint8_t *pong_s
         return 0;
     }
     uint8_t type = b[3];
+    uint32_t pong_air = 0;
+    last_heard = millis();
+    if (type == LF_PING) {                      /* answer first, print after */
+        uint8_t pl[3];
+        pl[0] = (uint8_t)in->rssi_dbm; pl[1] = (uint8_t)(in->rssi_dbm >> 8); pl[2] = (uint8_t)in->snr_q4;
+        pong_air = send_pkt(LF_PONG, b[2], pl, 3);
+    } else if (type == LF_CFG && in->len >= LF_HDR + 4) {
+        send_pkt(LF_CFG_ACK, b[2], 0, 0);       /* with the old settings */
+    }
     Serial.print(F("rx type=")); Serial.print(type);
     Serial.print(F(" src=")); Serial.print(b[1]);
     Serial.print(F(" seq=")); Serial.print(b[2]);
@@ -77,12 +109,18 @@ static uint8_t handle_rx(const uint8_t *b, const lf_rx_info *in, uint8_t *pong_s
     }
     Serial.println();
 
-    if (type == LF_PING) {                      /* answer at once */
-        uint8_t pl[3];
-        pl[0] = (uint8_t)in->rssi_dbm; pl[1] = (uint8_t)(in->rssi_dbm >> 8); pl[2] = (uint8_t)in->snr_q4;
-        uint32_t air = send_pkt(LF_PONG, b[2], pl, 3);
+    if (type == LF_PING) {
         Serial.print(F("tx type=2 seq=")); Serial.print(b[2]);
-        Serial.print(F(" air=")); Serial.println(air);
+        Serial.print(F(" air=")); Serial.println(pong_air);
+    } else if (type == LF_CFG && in->len >= LF_HDR + 4) {
+        lf_lora_cfg c = cfg;
+        c.sf = b[4]; c.bw = b[5]; c.cr = b[6]; c.tx_dbm = (int8_t)b[7];
+        if (c.sf >= 7 && c.sf <= 12 && c.bw <= LF_BW_500K && c.cr >= 1 && c.cr <= 4) {
+            apply_cfg(&c);
+            last_heard = millis();
+        }
+    } else if (type == LF_CFG_ACK) {
+        cfg_ack_seq = b[2];
     } else if (type == LF_PONG && in->len >= LF_HDR + 3 && pong_seq) {
         *pong_seq = b[2];
         *far_rssi = (int16_t)(b[4] | (b[5] << 8));
@@ -161,14 +199,34 @@ static void command(char *c)
             Serial.println(F("err bad cfg"));
             return;
         }
-        cfg.sf = sf; cfg.bw = bw; cfg.cr = cr; cfg.tx_dbm = dbm;
-        lf_radio_lora(&cfg);
-        lf_radio_rx_start();
-        print_cfg();
+        lf_lora_cfg c = cfg;
+        c.sf = sf; c.bw = bw; c.cr = cr; c.tx_dbm = dbm;
+        apply_cfg(&c);
+    } else if (!strcmp(c, "rcfg")) {
+        unsigned int sf = cfg.sf, bw = cfg.bw, cr = cfg.cr; int dbm = cfg.tx_dbm;
+        uint8_t pl[4], s = ++seq;
+        sscanf(arg, "%u %u %u %d", &sf, &bw, &cr, &dbm);
+        if (sf < 7 || sf > 12 || bw > LF_BW_500K || cr < 1 || cr > 4) {
+            Serial.println(F("err bad cfg"));
+            return;
+        }
+        pl[0] = sf; pl[1] = bw; pl[2] = cr; pl[3] = (uint8_t)dbm;
+        for (uint8_t tries = 0; tries < 3 && cfg_ack_seq != s; tries++) {
+            uint32_t t0 = millis(), air = send_pkt(LF_CFG, s, pl, 4);
+            while (cfg_ack_seq != s && millis() - t0 < 3 * air + 300)
+                poll_radio(0, 0, 0, 0, 0);
+        }
+        if (cfg_ack_seq != s) {
+            Serial.println(F("err rcfg no ack"));
+            return;
+        }
+        lf_lora_cfg c = cfg;
+        c.sf = sf; c.bw = bw; c.cr = cr; c.tx_dbm = dbm;
+        apply_cfg(&c);
     } else if (!strcmp(c, "info") || !*c) {
         print_cfg();
     } else {
-        Serial.println(F("err commands: ping n ms [len] | send text | cfg sf bw cr dbm | info"));
+        Serial.println(F("err commands: ping n ms [len] | send text | cfg|rcfg sf bw cr dbm | info"));
     }
 }
 
@@ -189,6 +247,10 @@ void setup()
 void loop()
 {
     poll_radio(0, 0, 0, 0, 0);
+    if (!cfg_is_default() && millis() - last_heard > LF_REVERT_MS) {
+        Serial.println(F("note reverting to default settings (nothing heard)"));
+        apply_cfg(&cfg_default);
+    }
     while (Serial.available()) {
         char ch = (char)Serial.read();
         if (ch == '\r' || ch == '\n') {

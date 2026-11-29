@@ -111,17 +111,67 @@ spreading factors and power levels and tabulates loss, round-trip time,
 measured versus theoretical time on air, and RSSI/SNR each way. Every line
 from both boards goes to `logs/`, with a CSV row per ping.
 
-*Results: to come.*
+### Results (09:34–09:40, boards about a metre apart on the desk)
+
+**Delivery: 140 of 140.** Two 20-ping runs (one from each board) and a
+nine-step sweep of 10 pings each: no lost packets and no bad CRCs.
+
+| SF | dBm | Time on air, measured | Theory (Semtech) | RTT | RSSI M0→32u4 | SNR | RSSI 32u4→M0 | SNR |
+|---|---|---|---|---|---|---|---|---|
+| 7 | 2 | 52 ms | 51.5 | 93 ms | −32 | 9.4 | −29 | 9.4 |
+| 7 | 5 | 52 | 51.5 | 93 | −30 | 9.6 | −26 | 9.5 |
+| 7 | 10 | 52 | 51.5 | 93 | −26 | 9.4 | −22 | 9.4 |
+| 9 | 2 | 165 | 164.9 | 299 | −30 | 13.4 | −23 | 12.7 |
+| 9 | 5 | 165 | 164.9 | 299 | −28 | 12.9 | −21 | 9.7 |
+| 9 | 10 | 165 | 164.9 | 299 | −23 | 9.8 | −18 | 11.7 |
+| 11 | 2 | 660 | 659.5 | 1186 | −30 | 14.8 | −23 | 13.3 |
+| 11 | 5 | 660 | 659.5 | 1186 | −28 | 12.3 | −21 | 10.5 |
+| 11 | 10 | 660 | 659.5 | 1186 | −24 | 11.3 | −18 | 10.8 |
+
+16-byte PINGs, 7-byte PONGs, 125 kHz, CR 4/5, M0 pinging. Time on air is
+the pinging board's wait from TX to TxDone; the round trip runs from the
+start of the PING to the PONG's RxDone, on the same board's clock.
+
+**Time on air matches the formula to the millisecond at every SF.** That
+includes SF11, where the formula only fits with LowDataRateOptimize on
+(a symbol lasts 16.4 ms there), so the driver sets it correctly.
+
+**Round trip = PING + PONG on air + 3.7 ms + 1.7 symbols.** PING plus PONG
+on air is 87.6, 288.8 and 1155.1 ms at SF7, 9 and 11. What's left over
+(5.4, 10.2 and 30.9 ms) fits a fixed 3.7 ms (printing the received
+line, switching modes, SPI at 1 MHz) plus about 1.7 symbol times, which
+grows with SF. That second part is the radio: RxDone arrives a little
+after the last symbol, and the responder's transmitter needs time to start.
+Printing before answering is a cheap thing to move later.
+
+**Too close to judge power.** Going from 2 to 10 dBm (8 dB more) raised
+RSSI by only 5–6 dB, and SNR doesn't improve with power at all: the
+receivers sit near −20 to −30 dBm, close to the top of their range, and
+SNR readings stop meaning much above about +10 dB. The higher SNR at SF9
+and SF11 is the spreading gain showing in the reading. Real power and SF
+comparisons need distance: across the house, or outside.
+
+**One direction is consistently stronger.** 32u4→M0 reads 5–7 dB higher
+than M0→32u4 at every setting. The path is the same both ways, so that is
+the two boards differing: transmit power, receiver gain, or antenna. A
+swap test (exchanging antennas, or rotating the boards) would tell which.
+
+The first PING after each settings change often reads several dB weaker
+(the −36 and −38 minimums), as if the receiver's gain control was still
+settling.
+
 
 ---
 
 ## Next steps
 
-1. **Bare-metal, one layer at a time:** SPI first (SERCOM4 on the M0, the
+1. Small ones from part two: answer a PING before printing it; a swap test
+   for the 5–7 dB asymmetry; a sweep across the house.
+2. **Bare-metal, one layer at a time:** SPI first (SERCOM4 on the M0, the
    SPI peripheral on the 32u4) behind the same `lf_hal`, then pins and
    timing, then USB serial, then startup code and our own linker scripts.
-2. Our own flashing: drive the bootloaders' protocols (SAM-BA, AVR109) from
+3. Our own flashing: drive the bootloaders' protocols (SAM-BA, AVR109) from
    a Python tool instead of bossac/avrdude.
-3. Range and settings: take one board outside and sweep SF and power.
-4. Decoding beyond our own packets: listen for other LoRa traffic around
+4. Range and settings: take one board outside and sweep SF and power.
+5. Decoding beyond our own packets: listen for other LoRa traffic around
    915 MHz (LoRaWAN uses sync word `0x34`).

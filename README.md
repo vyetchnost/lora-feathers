@@ -62,4 +62,3 @@ tools/link.py watch                      # everything both boards print
 2. First packet: board A sends, board B receives at 915 MHz; print RSSI, SNR, CRC.
 3. Host tools on the Pi: scripted ping-pong, logs, decoding.
 4. Replace the Arduino layers one at a time, ending bare-metal.
-
