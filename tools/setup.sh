@@ -59,10 +59,13 @@ A="$CLI --config-file $TC/arduino-cli.yaml"
 $A core update-index
 
 install() {   # platform[@version]
-  if ! $A core install "$1"; then
-    echo "== $1 is not in the board index. Versions it has:"
-    $A core search "${1%@*}" --all
-    echo "== pin one of these at the top of tools/setup.sh and run it again"
+  if ! $A core install "$1" 2>&1 | tee "$TC/install.log"; then :; fi
+  if grep -qi "error" "$TC/install.log"; then
+    echo "== installing $1 failed: $(grep -i error "$TC/install.log" | head -3)"
+    if grep -qi "version.*not found" "$TC/install.log"; then
+      echo "== versions the board index has (newest last):"
+      $A core search "${1%@*}" --all | tail -5
+    fi
     exit 1
   fi
 }
