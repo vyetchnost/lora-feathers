@@ -58,6 +58,14 @@ against the far board over the air; `sweep` changes its settings with `rcfg`,
 and both boards drop back to the defaults after 20 s without hearing each
 other, so a failed step never strands the far board.
 
+## The handheld (M0 + OLED wing + LC709203F)
+
+```
+tools/lf flash handheld m0               # then unplug it: it runs on its LiPo
+tools/lf flash node 32u4                 # the base station, stays on the Pi
+tools/link.py walk                       # log the walk as the base hears it
+```
+
 ## Docs
 
 `docs/journey.md`: how it went, what broke, measurements.

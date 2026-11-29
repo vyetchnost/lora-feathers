@@ -249,6 +249,37 @@ The sweep got 90 of 90. A 50-ping run at the defaults lost one (−92 / −90 dB
 | Two rooms | −79 / −75 | 0 / 110 |
 | Shed | −92 / −90 (−95 / −92*) | 1 / 140 |
 
+---
+
+## Part three · Sunday: a handheld to walk the link
+
+The M0 gets a 128×64 OLED FeatherWing (SH1107) and an LC709203F fuel gauge
+on STEMMA QT, with the LiPo running through the gauge; the 32u4 stays at
+the Pi as the base station, running `node`.
+
+**Our own drivers again**, next to `lf_radio` and behind a second hardware
+layer, `lf_i2c` (Wire today):
+
+- `sh1107`: the panel is natively 64 columns × 128 rows; we draw landscape
+  into a 1 KB framebuffer (native column = 63 − y, row = x) and send it as
+  16 pages of 64 bytes. Init sequence from the datasheet, with this
+  panel's display offset and multiplex as Adafruit's library sets them.
+  Text is a 5×8 font generated from the X11 misc bitmap font.
+- `lc709203f`: SMBus words with CRC-8 (polynomial 0x07) over every byte
+  including the address bytes. Set up as: operational, pack size 2500 mAh
+  (APA 0x32, between the datasheet's 2000 and 3000 mAh values), the
+  4.2 V LiPo profile, and 25 °C sent over I2C since there's no thermistor.
+  It gauges from voltage alone, so time left is our estimate from how fast
+  the percentage falls.
+
+**`sketches/handheld`** pings every second (longer at high SF), shows what
+it hears in big digits, what the base hears, success over the last 20,
+round trip, and battery %, volts and time left. Buttons: A steps the
+spreading factor (7, 9, 11, 12), B the power (2, 10, 17 dBm), both ends
+via CFG over the air; C drops a numbered marker. Each PING carries the
+handheld's view, so `tools/link.py walk` on the Pi logs the walk from the
+base station's side.
+
 ## Next steps
 
 1. Small ones from part two: the M0 away from the Pi's USB noise; a longer

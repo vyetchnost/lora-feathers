@@ -103,6 +103,14 @@ static uint8_t handle_rx(const uint8_t *b, const lf_rx_info *in, uint8_t *pong_s
     Serial.print(F(" len=")); Serial.print(in->len);
     Serial.print(F(" rssi=")); Serial.print(in->rssi_dbm);
     Serial.print(F(" snr=")); print_snr(in->snr_q4);
+    if (type == LF_PING && in->len >= LF_HDR + 10 && b[LF_HDR + 4] == LF_STATE_MAGIC) {
+        /* the handheld's own view, for the walk log */
+        const uint8_t *st = b + LF_HDR + 5;
+        Serial.print(F(" h_rssi=")); Serial.print((int16_t)(st[0] | (st[1] << 8)));
+        Serial.print(F(" h_snr=")); print_snr((int8_t)st[2]);
+        Serial.print(F(" batt=")); Serial.print(st[3]);
+        Serial.print(F(" mark=")); Serial.print(st[4]);
+    }
     if (type == LF_DATA) {
         Serial.print(F(" text="));
         for (uint8_t i = LF_HDR; i < in->len; i++) Serial.write(b[i] >= 32 && b[i] < 127 ? b[i] : '.');

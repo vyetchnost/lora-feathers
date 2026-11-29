@@ -5,6 +5,7 @@
     tools/link.py send m0 "hello 32u4"        one DATA packet
     tools/link.py ping [--from m0] [-n 20] [--interval 1000] [--len 16]
     tools/link.py sweep [--sf 7,9,11] [--dbm 2,5,10] [-n 10]
+    tools/link.py walk                        log the handheld's walk (base on USB)
 
 With only one board plugged in (the other on a USB charger elsewhere, running
 the same node sketch), ping and sweep still work: the far board answers
@@ -175,6 +176,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("watch")
+    sub.add_parser("walk")
     p = sub.add_parser("send"); p.add_argument("board", choices=["m0", "32u4"]); p.add_argument("text")
     for name in ("ping", "sweep"):
         p = sub.add_parser(name)
@@ -198,6 +200,32 @@ def main():
             pump(list(boards.values()), timeout=1e9)
         except KeyboardInterrupt:
             pass
+        return
+    if a.cmd == "walk":
+        csv = open(base + ".csv", "w", buffering=1)
+        csv.write("time,seq,base_rssi,base_snr,hand_rssi,hand_snr,batt,mark,sf_note\n")
+        print("logging the handheld's PINGs as the base hears them, Ctrl-C to stop")
+        print("  time      seq  base hears      handheld hears  batt  mark")
+        last_mark = None
+        def on_line(name, line):
+            nonlocal last_mark
+            d = kv(line)
+            if line.startswith("rx type=1") and "h_rssi" in d:
+                t = time.strftime("%H:%M:%S")
+                csv.write(",".join([t, d["seq"], d["rssi"], d["snr"], d["h_rssi"], d["h_snr"],
+                                    d["batt"], d["mark"], ""]) + "\n")
+                flag = "  <- marker" if d["mark"] != last_mark and last_mark is not None else ""
+                last_mark = d["mark"]
+                print(f"  {t}  {d['seq']:>3}  {d['rssi']:>4} dBm {float(d['snr']):+5.1f}   "
+                      f"{d['h_rssi']:>4} dBm {float(d['h_snr']):+5.1f}  {d['batt']:>3}%  {d['mark']:>3}{flag}")
+            elif line.startswith(("cfg ", "note ")):
+                print(f"  {line}")
+            return False
+        try:
+            pump(list(boards.values()), on_line, timeout=1e9, echo=False)
+        except KeyboardInterrupt:
+            pass
+        print(f"\nlog: {base}.log\ncsv: {base}.csv")
         return
     if a.cmd == "send":
         boards[a.board].send("send " + a.text)
