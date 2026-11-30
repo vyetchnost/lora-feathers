@@ -7,8 +7,9 @@
  * Polled, 100 kHz (the LC709203F is an SMBus part). Smart mode is off, so
  * each received byte is acknowledged with an explicit READ command, the
  * last one with NACK and STOP: the sequence the datasheet describes and
- * the Arduino core's Wire follows. Every wait has a time limit, so a
- * missing or stuck device gives an error instead of a hang.
+ * the Arduino core's Wire follows. SDA hold time 300-600 ns, which SMBus
+ * parts (the fuel gauge) need. Every wait has a time limit, so a missing
+ * or stuck device gives an error instead of a hang.
  */
 #if defined(__arm__) && !defined(LF_HAL_ARDUINO)
 
@@ -26,7 +27,10 @@
 #ifndef LF_I2C_BAUD
 #define LF_I2C_BAUD 232
 #endif
-#define TIMEOUT_MS 5
+/* SMBus allows a device to hold SCL low for up to 25 ms */
+#define TIMEOUT_MS 30
+
+uint8_t lf_i2c_err;
 
 static void sysop(void) { while (I2CM_SYNCBUSY(S) & I2CM_SYNCBUSY_SYSOP) { } }
 
@@ -51,8 +55,9 @@ static uint8_t wait_flags(void)
 }
 
 /* After a timeout or bus error, put the bus state back to idle. */
-static int fail(void)
+static int fail(uint8_t why)
 {
+    lf_i2c_err = why;
     if ((I2CM_STATUS(S) & I2CM_BUSSTATE_MASK) == I2CM_STATUS_BUSSTATE(I2CM_BUSSTATE_OWNER))
         stop();
     I2CM_STATUS(S) = I2CM_STATUS_BUSSTATE(I2CM_BUSSTATE_IDLE);
@@ -78,7 +83,7 @@ void lf_i2c_begin(void)
     I2CM_CTRLA(S) = I2CM_CTRLA_SWRST;
     while (I2CM_SYNCBUSY(S) & I2CM_SYNCBUSY_SWRST) { }
 
-    I2CM_CTRLA(S) = I2CM_CTRLA_MODE;
+    I2CM_CTRLA(S) = I2CM_CTRLA_MODE | I2CM_CTRLA_SDAHOLD(2);
     I2CM_BAUD(S) = LF_I2C_BAUD;
     I2CM_CTRLA(S) |= I2CM_CTRLA_ENABLE;
     while (I2CM_SYNCBUSY(S) & I2CM_SYNCBUSY_ENABLE) { }
@@ -97,12 +102,20 @@ void lf_i2c_begin(void)
 static int start(uint8_t addr, int rd)
 {
     uint8_t f;
+    uint32_t t0 = lf_hal_millis();
+    /* wait for the bus to be idle (after the last STOP) or still ours */
+    for (;;) {
+        uint16_t bs = I2CM_STATUS(S) & I2CM_BUSSTATE_MASK;
+        if (bs == I2CM_STATUS_BUSSTATE(I2CM_BUSSTATE_IDLE) ||
+            bs == I2CM_STATUS_BUSSTATE(I2CM_BUSSTATE_OWNER)) break;
+        if (lf_hal_millis() - t0 > TIMEOUT_MS) return fail(I2C_BUS);
+    }
     I2CM_ADDR(S) = ((uint32_t)addr << 1) | (rd ? 1u : 0u);
     f = wait_flags();
-    if (!f) return fail();
-    if (I2CM_STATUS(S) & (I2CM_STATUS_BUSERR | I2CM_STATUS_ARBLOST)) return fail();
-    if (I2CM_STATUS(S) & I2CM_STATUS_RXNACK) { stop(); return -1; }   /* no device */
-    if (rd && !(f & I2CM_INTFLAG_SB)) return fail();
+    if (!f) return fail(I2C_TIMEOUT);
+    if (I2CM_STATUS(S) & (I2CM_STATUS_BUSERR | I2CM_STATUS_ARBLOST)) return fail(I2C_BUS);
+    if (I2CM_STATUS(S) & I2CM_STATUS_RXNACK) { stop(); lf_i2c_err = I2C_ADDR_NACK; return -1; }
+    if (rd && !(f & I2CM_INTFLAG_SB)) return fail(I2C_BAD_READ);
     return 0;
 }
 
@@ -111,11 +124,12 @@ int lf_i2c_write(uint8_t addr, const uint8_t *buf, uint8_t n, int stop_after)
     if (start(addr, 0)) return -1;
     for (uint8_t i = 0; i < n; i++) {
         I2CM_DATA(S) = buf[i];
-        if (!wait_flags()) return fail();
-        if (I2CM_STATUS(S) & (I2CM_STATUS_BUSERR | I2CM_STATUS_ARBLOST)) return fail();
-        if (I2CM_STATUS(S) & I2CM_STATUS_RXNACK) { stop(); return -1; }
+        if (!wait_flags()) return fail(I2C_TIMEOUT);
+        if (I2CM_STATUS(S) & (I2CM_STATUS_BUSERR | I2CM_STATUS_ARBLOST)) return fail(I2C_BUS);
+        if (I2CM_STATUS(S) & I2CM_STATUS_RXNACK) { stop(); lf_i2c_err = I2C_DATA_NACK; return -1; }
     }
     if (stop_after) stop();
+    lf_i2c_err = I2C_OK;
     return 0;
 }
 
@@ -131,7 +145,7 @@ int lf_i2c_read(uint8_t addr, uint8_t *buf, uint8_t n)
     for (uint8_t i = 0; i < n; i++) {
         if (i) {
             cmd(I2CM_CMD_READ, 0);      /* ACK the last byte, clock in the next */
-            if (!(wait_flags() & I2CM_INTFLAG_SB)) return fail();
+            if (!(wait_flags() & I2CM_INTFLAG_SB)) return fail(I2C_BAD_READ);
         }
         if (i == n - 1) {
             /* NACK the final byte and STOP, set before reading DATA */
@@ -142,6 +156,7 @@ int lf_i2c_read(uint8_t addr, uint8_t *buf, uint8_t n)
         buf[i] = I2CM_DATA(S);
     }
     stop();
+    lf_i2c_err = I2C_OK;
     return 0;
 }
 

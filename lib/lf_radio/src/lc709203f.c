@@ -1,5 +1,6 @@
 #include "lc709203f.h"
 #include "lf_i2c.h"
+#include "lf_hal.h"
 
 #define REG_CELL_TEMP   0x08    /* 0.1 K, when temperature comes over I2C   */
 #define REG_CELL_VOLT   0x09    /* mV                                        */
@@ -41,19 +42,23 @@ static int write_word(uint8_t reg, uint16_t v)
 {
     uint8_t t[5] = { (uint8_t)(GAUGE_ADDR << 1), reg, (uint8_t)v, (uint8_t)(v >> 8), 0 };
     t[4] = crc8(t, 4);
-    for (int tries = 0; tries < 2; tries++)
+    for (int tries = 0; tries < 3; tries++) {
         if (!lf_i2c_write(GAUGE_ADDR, &t[1], 4, 1)) return 0;
+        lf_hal_delay_ms(2);                     /* asleep: the first try wakes it */
+    }
     return -1;
 }
 
+/* 0 ok, or -(step) of the write that failed (1 power mode ... 5 temp);
+ * lf_i2c_err says how. */
 int gauge_init(uint8_t apa)
 {
     if (write_word(REG_POWER_MODE, 1)) return -1;
-    if (write_word(REG_APA, apa)) return -1;
-    if (write_word(REG_PROFILE, 1)) return -1;
+    if (write_word(REG_APA, apa)) return -2;
+    if (write_word(REG_PROFILE, 1)) return -3;
     /* No thermistor on the breakout: tell it 25 C over I2C (298.2 K). */
-    if (write_word(REG_STATUS, 0)) return -1;
-    if (write_word(REG_CELL_TEMP, 2982)) return -1;
+    if (write_word(REG_STATUS, 0)) return -4;
+    if (write_word(REG_CELL_TEMP, 2982)) return -5;
     return 0;
 }
 

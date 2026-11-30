@@ -181,6 +181,7 @@
 #define I2CM_CTRLA_SWRST     (1u << 0)
 #define I2CM_CTRLA_ENABLE    (1u << 1)
 #define I2CM_CTRLA_MODE      (5u << 2)          /* I2C master            */
+#define I2CM_CTRLA_SDAHOLD(x) ((uint32_t)(x) << 20) /* 2: 300-600 ns     */
 #define I2CM_CTRLB_SMEN      (1u << 8)
 #define I2CM_CTRLB_CMD(x)    ((uint32_t)(x) << 16)
 #define I2CM_CTRLB_CMD_MASK  (3u << 16)

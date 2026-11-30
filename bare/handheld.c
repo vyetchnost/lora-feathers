@@ -63,6 +63,7 @@ static const uint8_t sf_steps[] = { 7, 9, 11, 12 };
 static const int8_t dbm_steps[] = { 2, 10, 17 };
 
 static uint8_t seq, mark, have_oled, have_gauge;
+static int8_t gauge_rc; static uint8_t gauge_err;    /* why the gauge failed */
 static uint32_t last_pong_ms;
 
 /* last result */
@@ -150,7 +151,7 @@ static void draw(void)
         else snprintf(s, sizeof s, "bat %u%% %u.%02uV %ldh%02ld", batt_pm / 10, batt_mv / 1000,
                       (batt_mv % 1000) / 10, m / 60, m % 60);
     } else {
-        snprintf(s, sizeof s, "no fuel gauge");
+        snprintf(s, sizeof s, "no gauge: step %d err %u", -gauge_rc, gauge_err);
     }
     oled_text(0, 47, s, 1);
     oled_text(0, 56, status, 1);
@@ -331,7 +332,9 @@ int main(void)
 
     lf_i2c_begin();
     have_oled = oled_init(OLED_ADDR) == 0;
-    have_gauge = gauge_init(GAUGE_APA_2500MAH) == 0;
+    gauge_rc = (int8_t)gauge_init(GAUGE_APA_2500MAH);
+    gauge_err = lf_i2c_err;
+    have_gauge = gauge_rc == 0;
     if (have_oled) {
         oled_text(0, 0, "lora-feathers", 1);
         oled_text(0, 12, "handheld", 2);
