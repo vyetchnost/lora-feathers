@@ -21,6 +21,7 @@
 #define REG_PKT_SNR_VALUE        0x19
 #define REG_PKT_RSSI_VALUE       0x1A
 #define REG_RSSI_VALUE           0x1B
+#define REG_MODEM_STAT           0x18    /* bit0 signal detected, 1 synced, 3 header */
 #define REG_MODEM_CONFIG_1       0x1D
 #define REG_MODEM_CONFIG_2       0x1E
 #define REG_SYMB_TIMEOUT_LSB     0x1F

@@ -9,14 +9,21 @@
  * PING payload: uint32 sender millis (little-endian), then padding to the
  *               requested length; or, from the handheld, LF_STATE_MAGIC and
  *               its state: int16 RSSI + int8 SNR(q4) of the last PONG it
- *               heard, battery % (0xFF = unknown), marker number.
+ *               heard, battery % (0xFF = unknown), marker number, and its
+ *               noise floor as -dBm (0 = unknown).
  * PONG payload: int16 RSSI and int8 SNR(quarter dB) of the PING as the
  *               responder heard it, so one exchange measures both directions.
  * DATA payload: text.
  * CFG payload:  sf, bw, cr, dbm. The receiver answers CFG_ACK (same seq)
- *               with the OLD settings, then switches. If it then hears
- *               nothing for LF_REVERT_MS it goes back to the defaults, so a
- *               board out of reach can always be found again.
+ *               with the OLD settings, then switches.
+ *
+ * Fallback: a board on non-default settings that hears nothing for
+ * LF_REVERT_MS switches to the strongest setting, SF12 at 17 dBm, and
+ * stays there until told otherwise. Two boards that lose each other meet
+ * where the link reaches farthest. (Going back to the defaults, SF7 at
+ * 5 dBm, put them on the weakest setting just when the link was weakest:
+ * see the third walk in docs/journey.md.) The handheld also tries the
+ * defaults now and then while lost, in case the base was restarted.
  */
 #ifndef LF_PROTO_H
 #define LF_PROTO_H
@@ -26,6 +33,8 @@
 #define LF_BROADCAST  0xFF
 enum { LF_PING = 1, LF_PONG = 2, LF_DATA = 3, LF_CFG = 4, LF_CFG_ACK = 5 };
 #define LF_REVERT_MS 20000UL
+#define LF_FALLBACK_SF  12
+#define LF_FALLBACK_DBM 17
 #define LF_STATE_MAGIC 0xA5
 
 /* Node ids: one per board type for now. */

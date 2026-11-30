@@ -55,8 +55,12 @@ tools/link.py watch                      # everything both boards print
 Range tests with one board away: leave `node` on the 32u4, power it from any
 USB charger elsewhere, and keep the M0 on the Pi. `ping` and `sweep` then run
 against the far board over the air; `sweep` changes its settings with `rcfg`,
-and both boards drop back to the defaults after 20 s without hearing each
-other, so a failed step never strands the far board.
+and after 20 s without hearing each other, both boards off the defaults
+fall back to the strongest setting, SF12 at 17 dBm, so a failed step never
+strands the far board (the tool then returns both to the defaults).
+
+`walk` logs the settings and both radios' noise floor (`nf`, dBm) with
+every ping; the handheld shows its own noise floor as `nf` on its screen.
 
 ## The handheld (M0 + OLED wing + LC709203F)
 

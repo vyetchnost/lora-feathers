@@ -1,8 +1,8 @@
 /* responder: the first bare-metal program, portable across our boards.
  *
  * No Arduino, no USB: it answers PINGs with PONGs (with the RSSI/SNR it
- * heard), follows CFG settings changes from the peer and falls back to the
- * defaults after LF_REVERT_MS of silence, exactly like `node`. So the other
+ * heard), follows CFG settings changes from the peer and falls back to
+ * SF12 / 17 dBm after LF_REVERT_MS of silence, exactly like `node`. So the other
  * board, running `node` on USB, can test it: tools/link.py ping --from 32u4.
  *
  * LED: a short blink every 4 s (alive), a flash per answer, and a fast
@@ -65,9 +65,13 @@ int main(void)
         uint8_t b[64];
         lf_rx_info in;
         if (lf_radio_rx_poll(b, sizeof b, &in) >= 0) handle(b, &in);
+        /* off the defaults and nothing heard: the strongest setting */
         if ((cfg.sf != cfg_default.sf || cfg.tx_dbm != cfg_default.tx_dbm) &&
+            (cfg.sf != LF_FALLBACK_SF || cfg.tx_dbm != LF_FALLBACK_DBM) &&
             lf_hal_millis() - last_heard > LF_REVERT_MS) {
-            apply(&cfg_default);
+            lf_lora_cfg c = cfg_default;
+            c.sf = LF_FALLBACK_SF; c.tx_dbm = LF_FALLBACK_DBM;
+            apply(&c);
             last_heard = lf_hal_millis();
         }
         if (lf_hal_millis() - beat > 4000) {

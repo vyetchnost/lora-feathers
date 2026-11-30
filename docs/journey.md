@@ -560,12 +560,56 @@ is 5, so 5 could never be chosen again, and holding B at 5 did nothing.
 The steps are now 2/5/10/17.
 
 
+## Part five: the third walk, from the window
+
+The base went up into a corner window on a 5 m USB cable, and the bare
+handheld walked the same route: about 600 yd before contact was lost,
+against about 400 with the base on the desk. The walk ran SF7 to about
+12:42, SF11 to 12:48, then SF12 until 12:51, with the base still decoding
+at -133 dBm, -15.5 dB SNR. (The CSV didn't record settings; they come from
+the ping spacing, 1 s, 2.3 s and 3.7 s.)
+
+**Who hears better.** Wherever both boards measured the same signal
+strength (both below -95 dBm, within 2 dB), the difference in SNR is the
+difference in noise at the two ends:
+
+| walk | base SNR minus handheld SNR |
+|---|---|
+| yesterday, both walks, base on the desk | about -6 dB: the base was noisier |
+| today, base in the window | about +8.5 dB: the handheld is noisier |
+
+Off the desk the base hears about 14 dB more quietly, presumably away from
+the Pi and its USB SSD. The handheld is now the weaker listener.
+
+**Why it couldn't reconnect.** When the link dropped, both ends went back
+to the defaults, SF7 at 5 dBm, as designed. Walking back, the base heard
+the handheld's PINGs at SF7 for four minutes (SNR -2 to -10 dB) and
+answered them all, but its PONGs reached the handheld about 8 dB weaker
+in SNR terms, below SF7's floor, so the handheld never heard one and
+couldn't ask the base for a stronger setting until it was close. The
+fallback put both ends on the weakest setting exactly when the link was
+weakest.
+
+**The fix:** a board off the defaults that hears nothing for 20 s now goes
+to the strongest setting, SF12 at 17 dBm, and stays there. The handheld
+does the same and, after 40 s of silence there, takes a 15 s turn on the
+defaults in case the base was restarted. You step down again once the
+link is back. `tools/link.py` recovers a failed `rcfg` from either state.
+
+**Measuring instead of inferring:** both radios now sample their noise
+floor between packets (RegRssiValue when no packet is arriving, averaged
+over about 0.3 s). The base prints `nf` and the handheld's `h_nf` with
+every PING, the walk CSV logs both plus the settings, and the handheld
+shows its own on screen.
+
 ## Next steps
 
 1. Raise the base station's antenna (a window, an upstairs room) and walk
    the same route: height should buy back much of the terrain loss. The M0
    away from the Pi's USB noise.
-2. A walk with the bare handheld against the base in the window.
+2. Find the handheld's extra noise: compare its `nf` with the base's side
+   by side, then with the display blanked, on USB versus battery, held
+   versus set down.
 3. Our own flashing: drive the bootloaders' protocols (SAM-BA, AVR109) from
    a Python tool instead of bossac/avrdude.
 4. Range and settings: take one board outside and sweep SF and power.

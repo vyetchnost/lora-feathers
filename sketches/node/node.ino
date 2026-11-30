@@ -10,9 +10,9 @@
  *   info                               current settings
  *
  * Runs with no host attached (USB charger): output is simply dropped.
- * Settings changed over the air fall back to the defaults after
- * LF_REVERT_MS without hearing a packet (on both boards, so they meet
- * again on the defaults).
+ * Off the defaults, LF_REVERT_MS without hearing a packet moves a board
+ * to the strongest setting, SF12 / 17 dBm (on both boards, so they meet
+ * again there; see lf_proto.h).
  *
  * Every output line is "<word> key=value ...", for tools/link.py. */
 #include <SPI.h>
@@ -56,6 +56,12 @@ static int cfg_is_default(void)
 {
     return cfg.sf == cfg_default.sf && cfg.bw == cfg_default.bw &&
            cfg.cr == cfg_default.cr && cfg.tx_dbm == cfg_default.tx_dbm;
+}
+
+static int cfg_is_fallback(void)
+{
+    return cfg.sf == LF_FALLBACK_SF && cfg.bw == cfg_default.bw &&
+           cfg.cr == cfg_default.cr && cfg.tx_dbm == LF_FALLBACK_DBM;
 }
 
 static uint32_t send_pkt(uint8_t type, uint8_t s, const uint8_t *pl, uint8_t n)
@@ -103,6 +109,7 @@ static uint8_t handle_rx(const uint8_t *b, const lf_rx_info *in, uint8_t *pong_s
     Serial.print(F(" len=")); Serial.print(in->len);
     Serial.print(F(" rssi=")); Serial.print(in->rssi_dbm);
     Serial.print(F(" snr=")); print_snr(in->snr_q4);
+    Serial.print(F(" nf=")); Serial.print(lf_radio_noise());
     if (type == LF_PING && in->len >= LF_HDR + 10 && b[LF_HDR + 4] == LF_STATE_MAGIC) {
         /* the handheld's own view, for the walk log */
         const uint8_t *st = b + LF_HDR + 5;
@@ -110,6 +117,7 @@ static uint8_t handle_rx(const uint8_t *b, const lf_rx_info *in, uint8_t *pong_s
         Serial.print(F(" h_snr=")); print_snr((int8_t)st[2]);
         Serial.print(F(" batt=")); Serial.print(st[3]);
         Serial.print(F(" mark=")); Serial.print(st[4]);
+        if (in->len >= LF_HDR + 11 && st[5]) { Serial.print(F(" h_nf=")); Serial.print(-(int)st[5]); }
     }
     if (type == LF_DATA) {
         Serial.print(F(" text="));
@@ -143,6 +151,7 @@ static uint8_t poll_radio(uint8_t *pong_seq, int16_t *far_rssi, int8_t *far_snr,
 {
     uint8_t b[64];
     lf_rx_info in;
+    lf_radio_noise_poll();
     if (lf_radio_rx_poll(b, sizeof b, &in) < 0) return 0;
     if (rssi) *rssi = in.rssi_dbm;
     if (snr) *snr = in.snr_q4;
@@ -262,9 +271,12 @@ void loop()
         beat = millis();
         digitalWrite(LED_BUILTIN, HIGH); delay(15); digitalWrite(LED_BUILTIN, LOW);
     }
-    if (!cfg_is_default() && millis() - last_heard > LF_REVERT_MS) {
-        Serial.println(F("note reverting to default settings (nothing heard)"));
-        apply_cfg(&cfg_default);
+    if (!cfg_is_default() && !cfg_is_fallback() && millis() - last_heard > LF_REVERT_MS) {
+        lf_lora_cfg c = cfg_default;
+        c.sf = LF_FALLBACK_SF; c.tx_dbm = LF_FALLBACK_DBM;
+        Serial.println(F("note falling back to SF12 17 dBm (nothing heard)"));
+        apply_cfg(&c);
+        last_heard = millis();
     }
     while (Serial.available()) {
         char ch = (char)Serial.read();

@@ -171,3 +171,25 @@ int lf_radio_rx_poll(uint8_t *buf, uint8_t max, lf_rx_info *info)
     info->crc_present = (lf_radio_read(REG_HOP_CHANNEL) & 0x40) != 0;
     return info->len;
 }
+
+/* ---------------------------------------------------------------- noise */
+
+static int16_t noise_q4;                        /* dBm x 16, 0: no samples yet */
+static uint32_t noise_t;
+
+void lf_radio_noise_poll(void)
+{
+    int16_t v;
+    if (lf_hal_millis() - noise_t < 20) return;
+    noise_t = lf_hal_millis();
+    if ((lf_radio_read(REG_OP_MODE) & 0x07) != MODE_RX_CONTINUOUS) return;
+    if (lf_radio_read(REG_MODEM_STAT) & 0x0B) return;   /* a packet is arriving */
+    v = (int16_t)(-157 + lf_radio_read(REG_RSSI_VALUE));    /* HF port (915 MHz) */
+    if (!noise_q4) noise_q4 = (int16_t)(v * 16);
+    else noise_q4 = (int16_t)(noise_q4 + (v * 16 - noise_q4) / 16);   /* ~0.3 s */
+}
+
+int16_t lf_radio_noise(void)
+{
+    return (int16_t)((noise_q4 - 8) / 16);      /* round (negative values) */
+}

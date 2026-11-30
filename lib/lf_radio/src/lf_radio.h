@@ -44,6 +44,13 @@ uint32_t lf_radio_send(const uint8_t *buf, uint8_t len); /* blocks; returns ms o
 void     lf_radio_rx_start(void);                   /* continuous receive               */
 int      lf_radio_rx_poll(uint8_t *buf, uint8_t max, lf_rx_info *info); /* -1: none     */
 
+/* Noise floor: call lf_radio_noise_poll() often while receiving; every
+ * 20 ms, when no packet is arriving, it samples the channel's RSSI into a
+ * running average. lf_radio_noise() gives that average in dBm, 0 before
+ * the first sample. */
+void     lf_radio_noise_poll(void);
+int16_t  lf_radio_noise(void);
+
 #ifdef __cplusplus
 }
 #endif

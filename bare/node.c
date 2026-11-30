@@ -2,7 +2,8 @@
  * serial instead of the Arduino core, so tools/link.py drives it unchanged.
  *
  * Always listening; answers PINGs, follows CFG, falls back to the defaults
- * after LF_REVERT_MS of silence on other settings. Commands, one per line:
+ * to SF12 / 17 dBm after LF_REVERT_MS of silence on non-default settings
+ * (see lf_proto.h). Commands, one per line:
  *   ping <count> <interval_ms> [len] | send <text> | cfg <sf> <bw> <cr> <dbm>
  *   rcfg <sf> <bw> <cr> <dbm> | info
  * Output lines are "<word> key=value ...". Formatting uses the C library's
@@ -54,6 +55,18 @@ static const char *snr_str(int8_t q4, char *b)
     return b;
 }
 
+static int is_default(void)
+{
+    return cfg.sf == cfg_default.sf && cfg.bw == cfg_default.bw &&
+           cfg.cr == cfg_default.cr && cfg.tx_dbm == cfg_default.tx_dbm;
+}
+
+static int is_fallback(void)
+{
+    return cfg.sf == LF_FALLBACK_SF && cfg.bw == cfg_default.bw &&
+           cfg.cr == cfg_default.cr && cfg.tx_dbm == LF_FALLBACK_DBM;
+}
+
 static void print_cfg(void)
 {
     outf("cfg board=" BOARD_NAME " id=%d frf=0x%lX sf=%u bw=%u cr=%u dbm=%d\n",
@@ -92,6 +105,7 @@ static uint8_t poll_radio(rx_event *ev)
     uint8_t b[64];
     char s1[10], s2[10];
     lf_rx_info in;
+    lf_radio_noise_poll();
     if (lf_radio_rx_poll(b, sizeof b, &in) < 0) return 0;
     if (!in.crc_ok || !in.crc_present) {
         outf("rx crc=bad len=%u rssi=%d\n", in.len, in.rssi_dbm);
@@ -110,12 +124,13 @@ static uint8_t poll_radio(rx_event *ev)
     } else if (type == LF_CFG && in.len >= LF_HDR + 4) {
         send_pkt(LF_CFG_ACK, b[2], 0, 0);
     }
-    outf("rx type=%u src=%u seq=%u len=%u rssi=%d snr=%s", type, b[1], b[2], in.len,
-         in.rssi_dbm, snr_str(in.snr_q4, s1));
+    outf("rx type=%u src=%u seq=%u len=%u rssi=%d snr=%s nf=%d", type, b[1], b[2], in.len,
+         in.rssi_dbm, snr_str(in.snr_q4, s1), lf_radio_noise());
     if (type == LF_PING && in.len >= LF_HDR + 10 && b[LF_HDR + 4] == LF_STATE_MAGIC) {
         const uint8_t *st = b + LF_HDR + 5;
         outf(" h_rssi=%d h_snr=%s batt=%u mark=%u", (int16_t)(st[0] | (st[1] << 8)),
              snr_str((int8_t)st[2], s2), st[3], st[4]);
+        if (in.len >= LF_HDR + 11 && st[5]) outf(" h_nf=%d", -(int)st[5]);
     }
     if (type == LF_DATA) {
         out(" text=");
@@ -240,10 +255,11 @@ int main(void)
     for (;;) {
         int ch;
         poll_radio(0);
-        if ((cfg.sf != cfg_default.sf || cfg.tx_dbm != cfg_default.tx_dbm) &&
-            lf_hal_millis() - last_heard > LF_REVERT_MS) {
-            out("note reverting to default settings (nothing heard)\n");
-            apply(&cfg_default);
+        if (!is_default() && !is_fallback() && lf_hal_millis() - last_heard > LF_REVERT_MS) {
+            lf_lora_cfg c = cfg_default;
+            c.sf = LF_FALLBACK_SF; c.tx_dbm = LF_FALLBACK_DBM;
+            out("note falling back to SF12 17 dBm (nothing heard)\n");
+            apply(&c);
             last_heard = lf_hal_millis();
         }
         while ((ch = usb_cdc_getc()) >= 0) {

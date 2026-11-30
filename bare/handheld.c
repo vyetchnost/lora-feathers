@@ -65,6 +65,7 @@ static const int8_t dbm_steps[] = { 2, 5, 10, 17 };   /* 5: the default */
 static uint8_t seq, mark, have_oled, have_gauge;
 static int8_t gauge_rc; static uint8_t gauge_err;    /* why the gauge failed */
 static uint32_t last_pong_ms;
+static uint8_t trying_default;                  /* lost: a turn on the defaults */
 
 /* last result */
 static int16_t here_rssi = 0, there_rssi = 0;
@@ -141,7 +142,7 @@ static void draw(void)
     oled_text(0, 18, s, 1);
     snprintf(s, sizeof s, "base %d dBm %s", there_rssi, snr_str(there_snr, sn));
     oled_text(0, 27, s, 1);
-    snprintf(s, sizeof s, "rtt %lu air %lu #%u", (unsigned long)last_rtt, (unsigned long)last_air, seq);
+    snprintf(s, sizeof s, "rtt %lu nf %d #%u", (unsigned long)last_rtt, lf_radio_noise(), seq);
     oled_text(0, 36, s, 1);
     oled_hline(0, 127, 45);
     if (have_gauge) {
@@ -178,6 +179,7 @@ static int wait_reply(uint8_t type, uint8_t s, uint32_t timeout, uint8_t *pl, lf
     uint8_t b[32];
     while (lf_hal_millis() - t0 < timeout) {
         buttons_poll();
+        lf_radio_noise_poll();
         if (lf_radio_rx_poll(b, sizeof b, info) < 0) continue;
         if (!info->crc_ok || info->len < LF_HDR || b[0] != LF_MY_ID) continue;
         if (b[3] == type && b[2] == s) {
@@ -231,7 +233,8 @@ static void ping_once(void)
     pl[7] = (uint8_t)here_snr;
     pl[8] = (uint8_t)(have_gauge ? batt_pm / 10 : 0xFF);
     pl[9] = mark;
-    air = send_pkt(LF_PING, seq, pl, 10);
+    pl[10] = (uint8_t)(lf_radio_noise() ? -lf_radio_noise() : 0);
+    air = send_pkt(LF_PING, seq, pl, 11);
     last_air = air;
     if (wait_reply(LF_PONG, seq, 3 * air + 200, reply, &info) >= 3) {
         last_rtt = lf_hal_millis() - t0;
@@ -240,6 +243,7 @@ static void ping_once(void)
         there_rssi = (int16_t)(reply[0] | (reply[1] << 8));
         there_snr = (int8_t)reply[2];
         last_pong_ms = lf_hal_millis();
+        trying_default = 0;
         record(1);
         if (!strncmp(status, "no reply", 8) || !strncmp(status, "starting", 8)) set_status("");
         outf("pong seq=%u rtt=%lu rssi=%d far_rssi=%d\n", seq,
@@ -359,6 +363,7 @@ int main(void)
     for (;;) {
         uint32_t interval = 1000;
         buttons_poll();
+        lf_radio_noise_poll();
         if (pending) {
             uint8_t act = pending;
             pending = 0;
@@ -374,14 +379,29 @@ int main(void)
             last_batt = lf_hal_millis();
             read_battery();
         }
-        /* Same rule as the base: on non-default settings, 20 s of silence
-         * means both go back to the defaults. */
-        if ((cfg.sf != cfg_default.sf || cfg.tx_dbm != cfg_default.tx_dbm) &&
-            lf_hal_millis() - last_pong_ms > LF_REVERT_MS) {
-            apply(&cfg_default);
-            ok_n = ok_pos = 0;
-            set_status("lost: back to SF7");
-            last_pong_ms = lf_hal_millis();
+        /* Lost: 20 s without a PONG off the strongest setting moves both ends
+         * there (the base follows the same rule), SF12 / 17 dBm. After 40 s
+         * of silence there, a 15 s turn on the defaults, in case the base was
+         * restarted, then back. */
+        {
+            uint32_t quiet = lf_hal_millis() - last_pong_ms;
+            int fallback = cfg.sf == LF_FALLBACK_SF && cfg.tx_dbm == LF_FALLBACK_DBM;
+            lf_lora_cfg c = cfg_default;
+            if (trying_default ? quiet > 15000 :
+                fallback ? quiet > 2 * LF_REVERT_MS : quiet > LF_REVERT_MS) {
+                if (!fallback || trying_default) {
+                    c.sf = LF_FALLBACK_SF; c.tx_dbm = LF_FALLBACK_DBM;
+                    set_status("lost: SF12 17dBm");
+                    trying_default = 0;
+                } else {
+                    set_status("lost: trying SF7");
+                    trying_default = 1;
+                }
+                apply(&c);
+                ok_n = ok_pos = 0;
+                last_pong_ms = lf_hal_millis();
+                draw();
+            }
         }
     }
 }

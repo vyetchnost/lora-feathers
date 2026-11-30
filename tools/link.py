@@ -10,8 +10,9 @@
 With only one board plugged in (the other on a USB charger elsewhere, running
 the same node sketch), ping and sweep still work: the far board answers
 PINGs by itself, and sweep changes its settings over the air (rcfg). If a
-change doesn't get through, both boards drop back to the defaults after
-20 s of silence and the sweep goes on.
+change doesn't get through, both boards fall back to SF12 / 17 dBm after
+20 s of silence, the tool brings them back to the defaults from there, and
+the sweep goes on.
 
 ping and sweep print a summary and write every line from both boards to
 logs/<time>-<cmd>.log, plus logs/<time>-<cmd>.csv with one row per ping.
@@ -101,6 +102,7 @@ def open_all(cmd):
 
 
 REVERT_S = 20
+FALLBACK = (12, 17)          # sf, dBm: lf_proto.h LF_FALLBACK_SF / _DBM
 
 
 def set_cfg(boards, sf, bw, cr, dbm, src="m0"):
@@ -118,10 +120,22 @@ def set_cfg(boards, sf, bw, cr, dbm, src="m0"):
     _, line = pump([b], lambda n, l: l.startswith(("cfg ", "err")), 15, echo=False)
     if line and line.startswith("cfg "):
         return True
-    print(f"  far board didn't confirm ({line}); both go back to defaults after {REVERT_S} s")
+    # The far board may or may not have switched. Either way, after REVERT_S
+    # of silence anything off the defaults falls back to SF12 / 17 dBm (ours
+    # too), so it's now on the defaults or on the fallback: try both.
+    print(f"  far board didn't confirm ({line}); waiting {REVERT_S} s for the fallback")
+    time.sleep(REVERT_S + 2)
+    for start in ("7 7 1 5", f"{FALLBACK[0]} 7 1 {FALLBACK[1]}"):
+        b.send(f"cfg {start}")
+        pump([b], lambda n, l: l.startswith(("cfg ", "err")), 3, echo=False)
+        b.send("rcfg 7 7 1 5")
+        _, line = pump([b], lambda n, l: l.startswith(("cfg ", "err")), 20, echo=False)
+        if line and line.startswith("cfg "):
+            print("  both back on the defaults")
+            return False
     b.send("cfg 7 7 1 5")
     pump([b], lambda n, l: l.startswith(("cfg ", "err")), 3, echo=False)
-    time.sleep(REVERT_S + 2)
+    print("  couldn't reach the far board on the defaults or the fallback")
     return False
 
 
@@ -203,24 +217,32 @@ def main():
         return
     if a.cmd == "walk":
         csv = open(base + ".csv", "w", buffering=1)
-        csv.write("time,seq,base_rssi,base_snr,hand_rssi,hand_snr,batt,mark,sf_note\n")
+        csv.write("time,seq,sf,dbm,base_rssi,base_snr,base_nf,hand_rssi,hand_snr,hand_nf,batt,mark\n")
         print("logging the handheld's PINGs as the base hears them, Ctrl-C to stop")
-        print("  time      seq  base hears      handheld hears  batt  mark")
+        print("  time      seq   sf dBm  base hears      nf    handheld hears  nf    batt  mark")
         last_mark = None
+        cur = {"sf": "", "dbm": ""}             # the base's settings, from its cfg lines
         def on_line(name, line):
             nonlocal last_mark
             d = kv(line)
             if line.startswith("rx type=1") and "h_rssi" in d:
                 t = time.strftime("%H:%M:%S")
-                csv.write(",".join([t, d["seq"], d["rssi"], d["snr"], d["h_rssi"], d["h_snr"],
-                                    d["batt"], d["mark"], ""]) + "\n")
+                csv.write(",".join([t, d["seq"], cur["sf"], cur["dbm"], d["rssi"], d["snr"],
+                                    d.get("nf", ""), d["h_rssi"], d["h_snr"], d.get("h_nf", ""),
+                                    d["batt"], d["mark"]]) + "\n")
                 flag = "  <- marker" if d["mark"] != last_mark and last_mark is not None else ""
                 last_mark = d["mark"]
-                print(f"  {t}  {d['seq']:>3}  {d['rssi']:>4} dBm {float(d['snr']):+5.1f}   "
-                      f"{d['h_rssi']:>4} dBm {float(d['h_snr']):+5.1f}  {d['batt']:>3}%  {d['mark']:>3}{flag}")
+                print(f"  {t}  {d['seq']:>3}  {cur['sf']:>3} {cur['dbm']:>3}  "
+                      f"{d['rssi']:>4} dBm {float(d['snr']):+5.1f} {d.get('nf', ''):>4}   "
+                      f"{d['h_rssi']:>4} dBm {float(d['h_snr']):+5.1f} {d.get('h_nf', ''):>4}  "
+                      f"{d['batt']:>3}%  {d['mark']:>3}{flag}")
             elif line.startswith(("cfg ", "note ")):
+                if line.startswith("cfg ") and "sf" in d:
+                    cur["sf"], cur["dbm"] = d["sf"], d.get("dbm", "")
                 print(f"  {line}")
             return False
+        for b in boards.values():
+            b.send("info")
         try:
             pump(list(boards.values()), on_line, timeout=1e9, echo=False)
         except KeyboardInterrupt:
