@@ -350,6 +350,46 @@ time B went to 17 dBm before leaving, then A up to SF11 and later SF12.
 - **The new buttons worked:** holding A stepped SF12 → SF11 and SF11 → SF9,
   holding B stepped 17 → 10 dBm, each confirmed by the base.
 
+---
+
+## Part four · going bare-metal
+
+The plan from part one, one layer at a time, so the boards stay usable
+(and flashable over USB) at every step:
+
+1. **The radio's SPI and pins, register-level**, still inside the Arduino
+   build. *(this step)*
+2. **Our own startup:** vector table, reset handler, clock setup (DFLL48M
+   locked to the 32 kHz crystal on the M0), linker scripts that leave the
+   bootloaders alone (M0 app at 0x2000; 32u4 below the bootloader at
+   0x7000), a timer tick for `millis`, built with plain Makefiles calling
+   the same pinned compilers.
+3. **Our own USB CDC serial** on both chips. The biggest piece: until it
+   exists, a bare-metal build has no serial port, and no 1200-baud reset
+   into the bootloader either (double-tap reset to flash).
+4. **I2C** for the handheld's display and fuel gauge.
+5. **Our own flashing**, talking SAM-BA and AVR109 to the bootloaders.
+
+### Step 1: SPI and pins
+
+`lf_hal_samd21.c` and `lf_hal_avr.c` replace the Arduino `SPI` library,
+`pinMode` and `digitalWrite` for the radio. Timing still comes from the
+Arduino core. `HAL=arduino tools/lf ...` builds the old way, for comparison.
+
+- **M0:** SERCOM4 as SPI master, MISO PA12 on pad 0, MOSI PB10 on pad 2, SCK
+  PB11 on pad 3, all peripheral function D; CS PA06, RST PA08, DIO0 PA09.
+  Clock = 48 MHz / (2 × (BAUD + 1)), BAUD 23 for 1 MHz as before. The
+  registers are spelled out in our own `samd21_regs.h`, from the datasheet,
+  rather than the vendor's CMSIS headers.
+- **32u4:** the SPI unit at f/8 with SPI2X (1 MHz from 8 MHz); CS PB4, RST
+  PD4, DIO0 PE6. SS (PB0) has to stay an output: as an input, a low level
+  on it would drop the SPI unit into slave mode.
+- Pin assignments checked against Adafruit's board variants (`feather_m0`
+  `variant.cpp`, `feather32u4` `pins_arduino.h`).
+
+*Test: rebuild `node` on both boards and repeat the desk ping and sweep;
+the numbers should not change.*
+
 ## Next steps
 
 1. Raise the base station's antenna (a window, an upstairs room) and walk

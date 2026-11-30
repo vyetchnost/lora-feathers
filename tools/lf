@@ -8,6 +8,7 @@
 #
 # <sketch> is a folder under sketches/. Board settings come from <board>/board.env;
 # its RADIO_* pins are passed to the compiler as -DRADIO_CS=... etc.
+# HAL=arduino tools/lf ... builds with the Arduino core's SPI and pins.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 TC="$ROOT/.toolchain"
@@ -19,6 +20,9 @@ load_board() {
   # shellcheck disable=SC1090
   . "$ROOT/$1/board.env"
   DEFS="-DRADIO_CS=$RADIO_CS -DRADIO_RST=$RADIO_RST -DRADIO_IRQ=$RADIO_IRQ"
+  # HAL=arduino: radio SPI and pins through the Arduino core instead of our
+  # register-level lf_hal_samd21.c / lf_hal_avr.c
+  [ "${HAL:-}" = arduino ] && DEFS="$DEFS -DLF_HAL_ARDUINO"
 }
 
 # Find a board's port by its USB name (/dev/serial/by-id), so ACM0/ACM1 order
