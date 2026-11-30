@@ -3,6 +3,10 @@
 #ifndef LF_HAL_H
 #define LF_HAL_H
 #include <stdint.h>
+#if !defined(LF_HAL_ARDUINO) && !defined(__arm__) && !defined(__AVR_ATmega32U4__)
+#error "no register-level lf_hal for this chip: build with HAL=arduino"
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
