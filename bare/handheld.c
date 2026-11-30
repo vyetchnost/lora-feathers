@@ -3,7 +3,7 @@
  * on its LiPo, pinging the base station (the 32u4 running `node`).
  *
  *   A  spreading factor up: 7, 9, 11, 12; hold A to go back down
- *   B  power up: 2, 10, 17 dBm; hold B to go back down
+ *   B  power up: 2, 5, 10, 17 dBm; hold B to go back down
  *   C  drop a numbered marker (shows in the base station's log)
  *
  * Same behaviour and the same packets as the sketch; the layers under it
@@ -60,7 +60,7 @@ static void buttons_init(void)
 static const lf_lora_cfg cfg_default = LF_LORA_DEFAULT;
 static lf_lora_cfg cfg = LF_LORA_DEFAULT;
 static const uint8_t sf_steps[] = { 7, 9, 11, 12 };
-static const int8_t dbm_steps[] = { 2, 10, 17 };
+static const int8_t dbm_steps[] = { 2, 5, 10, 17 };   /* 5: the default */
 
 static uint8_t seq, mark, have_oled, have_gauge;
 static int8_t gauge_rc; static uint8_t gauge_err;    /* why the gauge failed */

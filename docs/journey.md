@@ -555,6 +555,10 @@ character then waited its 50 ms before being dropped, about 2.5 s per line.
 Now one such wait marks output stalled and the rest is dropped at once
 until the host takes a packet; configuring the port empties the buffer.
 
+And an old one: B stepped 2/10/17 dBm, but the default (and the fallback)
+is 5, so 5 could never be chosen again, and holding B at 5 did nothing.
+The steps are now 2/5/10/17.
+
 
 ## Next steps
 
