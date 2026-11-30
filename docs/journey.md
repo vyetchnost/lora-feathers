@@ -469,9 +469,13 @@ both chips will share.
 - **Flow control:** when the 512-byte receive ring can't take another
   packet, the OUT bank stays full and the controller NAKs the host until the
   program reads, the same trick as Qomu's gateware.
-- **The 1200-baud reset:** line coding 1200 followed by DTR low writes
-  0x07738135 to the last word of RAM and resets; Adafruit's bootloader takes
-  that as a double-tap and stays in bootloader mode.
+- **The 1200-baud reset:** line coding 1200 followed by DTR low erases the
+  application's first flash row (our vector table) and resets; finding no
+  valid program, the bootloader stays. That's how Adafruit's core does it on
+  the SAMD21. The function runs from RAM, with interrupts off, since the
+  table it would jump through is being erased. The first try wrote the
+  double-tap magic word to the top of RAM instead, which didn't survive
+  the reset.
 - **Pad calibration** comes from the factory values in the NVM software
   calibration row, with the datasheet defaults if it's blank.
 - **Identity:** Adafruit's VID with the PID their core uses for this board

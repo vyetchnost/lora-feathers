@@ -100,11 +100,24 @@ static void configure_cdc(void)
     configured = 1;
 }
 
-/* Adafruit's SAMD21 bootloader stays in bootloader mode when it finds this
- * word at the top of RAM after a reset (it's how double-tap works). */
+/* Into the bootloader, the way Adafruit's core does it on the SAMD21:
+ * erase the application's first flash row (our vector table at 0x2000)
+ * and reset. Finding no valid program, the bootloader stays and waits for
+ * bossac, which rewrites the row along with the rest. (A magic word at the
+ * top of RAM, which double-tap uses, didn't survive the reset.)
+ *
+ * It runs from RAM: placed in .data, copied there at start-up, called with
+ * a long call. Interrupts go off first, since the vector table is about to
+ * vanish. */
+__attribute__((section(".data.ramfunc"), noinline, long_call))
 static void enter_bootloader(void)
 {
-    *(volatile uint32_t *)0x20007FFCu = 0x07738135u;
+    __asm volatile ("cpsid i" ::: "memory");
+    while (!(NVMCTRL_INTFLAG & NVMCTRL_INTFLAG_READY)) { }
+    NVMCTRL_STATUS = 0x001E;                    /* clear old error flags */
+    NVMCTRL_ADDR = 0x2000u / 2;
+    NVMCTRL_CTRLA = NVMCTRL_CMD_ER;
+    while (!(NVMCTRL_INTFLAG & NVMCTRL_INTFLAG_READY)) { }
     SCB_AIRCR = SCB_AIRCR_RESET;
     for (;;) { }
 }

@@ -56,6 +56,14 @@
 #define SPI_SYNCBUSY_ENABLE  0x02
 #define SPI_SYNCBUSY_CTRLB   0x04
 
+/* NVMCTRL: erase commands (22.8) */
+#define NVMCTRL_CTRLA        REG16(0x41004000)
+#define NVMCTRL_CMD_ER       0xA502u            /* CMDEX key | erase row     */
+#define NVMCTRL_INTFLAG      REG8(0x41004014)
+#define NVMCTRL_INTFLAG_READY 0x01
+#define NVMCTRL_STATUS       REG16(0x41004018)
+#define NVMCTRL_ADDR         REG32(0x4100401C) /* in 16-bit words           */
+
 /* NVMCTRL: flash wait states (22.8.2); 1 is needed above 24 MHz at 3.3 V */
 #define NVMCTRL_CTRLB        REG32(0x41004004)
 #define NVMCTRL_CTRLB_RWS(x) ((uint32_t)(x) << 1)
