@@ -22,7 +22,7 @@ load_board() {
   DEFS="-DRADIO_CS=$RADIO_CS -DRADIO_RST=$RADIO_RST -DRADIO_IRQ=$RADIO_IRQ"
   # HAL=arduino: radio SPI and pins through the Arduino core instead of our
   # register-level lf_hal_samd21.c / lf_hal_avr.c
-  [ "${HAL:-}" = arduino ] && DEFS="$DEFS -DLF_HAL_ARDUINO"
+  if [ "${HAL:-}" = arduino ]; then DEFS="$DEFS -DLF_HAL_ARDUINO"; fi
 }
 
 # Find a board's port by its USB name (/dev/serial/by-id), so ACM0/ACM1 order
