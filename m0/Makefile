@@ -4,6 +4,7 @@
 #
 #   make -C m0                     build build/responder.bin
 #   make -C m0 APP=node flash       the bare-metal node, with our USB serial
+#   make -C m0 APP=handheld flash   the handheld (OLED wing + fuel gauge)
 #   make -C m0 APP=responder flash  upload with bossac (1200-baud reset first)
 #
 # Once a bare-metal build is on the board it has no USB serial port, so
@@ -26,6 +27,9 @@ PORT  ?= $(shell ls /dev/serial/by-id/ 2>/dev/null | grep M0 | head -1 | sed 's|
 LIB   := $(ROOT)/lib/lf_radio/src
 SRCS  := startup.c board.c usb_samd21.c $(ROOT)/bare/usb_desc.c \
          $(LIB)/lf_radio.c $(LIB)/lf_hal_samd21.c $(ROOT)/bare/$(APP).c
+# the handheld's I2C, OLED and fuel gauge drivers (unused code is dropped
+# by --gc-sections in the other apps)
+SRCS  += $(LIB)/lf_hal_i2c_samd21.c $(LIB)/sh1107.c $(LIB)/lc709203f.c
 CFLAGS := -mcpu=cortex-m0plus -mthumb -Os -g -std=gnu99 -Wall -Wextra \
           -ffunction-sections -fdata-sections -I$(LIB) -I$(ROOT)/bare
 LDFLAGS := -nostartfiles -T samd21.ld -Wl,--gc-sections -Wl,-Map=build/$(APP).map \

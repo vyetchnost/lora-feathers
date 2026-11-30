@@ -169,4 +169,36 @@
 /* factory USB pad calibration, NVM software calibration row (9.3.2) */
 #define NVM_SW_CALIB         0x00806020u
 
+/* SERCOM in I2C master mode (27.8), same SERCOM_BASE as SPI */
+#define I2CM_CTRLA(n)        REG32(SERCOM_BASE(n) + 0x00)
+#define I2CM_CTRLB(n)        REG32(SERCOM_BASE(n) + 0x04)
+#define I2CM_BAUD(n)         REG32(SERCOM_BASE(n) + 0x0C)
+#define I2CM_INTFLAG(n)      REG8(SERCOM_BASE(n) + 0x18)
+#define I2CM_STATUS(n)       REG16(SERCOM_BASE(n) + 0x1A)
+#define I2CM_SYNCBUSY(n)     REG32(SERCOM_BASE(n) + 0x1C)
+#define I2CM_ADDR(n)         REG32(SERCOM_BASE(n) + 0x24)
+#define I2CM_DATA(n)         REG8(SERCOM_BASE(n) + 0x28)
+#define I2CM_CTRLA_SWRST     (1u << 0)
+#define I2CM_CTRLA_ENABLE    (1u << 1)
+#define I2CM_CTRLA_MODE      (5u << 2)          /* I2C master            */
+#define I2CM_CTRLB_SMEN      (1u << 8)
+#define I2CM_CTRLB_CMD(x)    ((uint32_t)(x) << 16)
+#define I2CM_CTRLB_CMD_MASK  (3u << 16)
+#define I2CM_CTRLB_ACKACT    (1u << 18)         /* 1: send NACK          */
+#define I2CM_CMD_READ        2                  /* ack/nack, read another */
+#define I2CM_CMD_STOP        3
+#define I2CM_INTFLAG_MB      0x01               /* master on bus (write) */
+#define I2CM_INTFLAG_SB      0x02               /* slave on bus (read)   */
+#define I2CM_STATUS_BUSERR   (1u << 0)
+#define I2CM_STATUS_ARBLOST  (1u << 1)
+#define I2CM_STATUS_RXNACK   (1u << 2)
+#define I2CM_STATUS_BUSSTATE(x) ((uint16_t)(x) << 4)
+#define I2CM_BUSSTATE_MASK   (3u << 4)
+#define I2CM_BUSSTATE_IDLE   1
+#define I2CM_BUSSTATE_OWNER  2
+#define I2CM_SYNCBUSY_SWRST  0x01
+#define I2CM_SYNCBUSY_ENABLE 0x02
+#define I2CM_SYNCBUSY_SYSOP  0x04
+#define PINCFG_PULLEN        0x04
+
 #endif

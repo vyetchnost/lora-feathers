@@ -523,6 +523,22 @@ clocks, timers, SPI, the radio driver, USB serial and the bootloader reset.
 Arduino is out of the picture; only the vendors' bootloaders and the
 compilers remain.
 
+### Step 4: the handheld
+
+The handheld's last Arduino layers were Wire (I2C), `digitalRead` for the
+buttons and the core's start-up. `lf_hal_i2c_samd21.c` is an I2C master on
+SERCOM3 (SDA PA22, SCL PA23, function C) at 100 kHz, polled, with smart
+mode off: every received byte is acknowledged with an explicit READ
+command and the last gets NACK and STOP. A write without STOP leaves the
+bus owned, so the next address write becomes the repeated start the fuel
+gauge's register reads need. Every wait has a 5 ms limit.
+
+Like SPI before it, the driver goes in under the Arduino sketch first (the
+default on the M0; `HAL=arduino` brings Wire back), then `bare/handheld.c`
+runs the same program on our start-up, clocks, USB serial and the buttons
+read straight from PORT (pull-ups via PINCFG.PULLEN plus OUT set).
+
+
 ## Next steps
 
 1. Raise the base station's antenna (a window, an upstairs room) and walk

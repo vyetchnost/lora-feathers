@@ -1,6 +1,7 @@
-/* lf_i2c on the Arduino core's Wire library. Kept apart from
- * lf_hal_arduino.cpp so sketches without I2C (the 32u4's node) don't
- * pull in Wire and its RAM buffers. */
+/* lf_i2c on the Arduino core's Wire library: only with -DLF_HAL_ARDUINO
+ * (tools/lf with HAL=arduino), or on boards without our own driver. On the
+ * M0 the default is lf_hal_i2c_samd21.c, the same as for SPI. */
+#if defined(LF_HAL_ARDUINO) || !defined(__arm__)
 #include <Arduino.h>
 #include <Wire.h>
 #include "lf_i2c.h"
@@ -30,3 +31,5 @@ int lf_i2c_read(uint8_t addr, uint8_t *buf, uint8_t n)
     for (uint8_t i = 0; i < got; i++) buf[i] = (uint8_t)Wire.read();
     return got == n ? 0 : -1;
 }
+
+#endif
