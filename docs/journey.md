@@ -444,6 +444,43 @@ avr-libc's, which comes with the compiler. `32u4/board.c` adds:
 Flashing goes through avrdude and Caterina's AVR109 protocol; `make flash`
 waits for Caterina's own USB name, `Adafruit_In_Adafruit_Feather`.
 
+**Result (18:10):** 20/20 pings from the M0 (back on `node`), 51 ms on air,
+the LED flashing per answer and every 4 s. Both chips now run our own
+start-up, clock, tick and SPI, with no Arduino underneath.
+
+### Step 3: our own USB serial (M0 first)
+
+`m0/usb_samd21.c` is a CDC-ACM device on the SAMD21's USB controller,
+interrupt driven, about 300 lines; `bare/usb_desc.c` holds the descriptors
+both chips will share.
+
+- **How the controller works:** packets move by DMA between RAM buffers
+  named in an endpoint descriptor table. Bank 0 of an endpoint is OUT, bank
+  1 is IN. *Clearing* BK0RDY hands an empty OUT buffer to the hardware;
+  *setting* BK1RDY hands it a full IN buffer. EP0 IN uses multi-packet
+  mode, so the 67-byte configuration descriptor goes out as 64 + 3 by
+  itself.
+- **Enumeration:** device, configuration and string descriptors, SET_ADDRESS
+  (applied after its status stage), SET_CONFIGURATION, and the CDC class
+  requests (line coding, control line state). Anything else stalls, which
+  includes the device-qualifier request a full-speed device must refuse.
+- **Endpoints:** 1 interrupt IN (notifications, never sent), 2 bulk OUT,
+  3 bulk IN, a layout that also suits the 32u4's single-direction endpoints.
+- **Flow control:** when the 512-byte receive ring can't take another
+  packet, the OUT bank stays full and the controller NAKs the host until the
+  program reads, the same trick as Qomu's gateware.
+- **The 1200-baud reset:** line coding 1200 followed by DTR low writes
+  0x07738135 to the last word of RAM and resets; Adafruit's bootloader takes
+  that as a double-tap and stays in bootloader mode.
+- **Pad calibration** comes from the factory values in the NVM software
+  calibration row, with the datasheet defaults if it's blank.
+- **Identity:** Adafruit's VID with the PID their core uses for this board
+  (0x239A:0x800B), but our own strings, so the port shows up as
+  `/dev/serial/by-id/usb-lora-feathers_Feather_M0_bare_0001-if00`.
+
+`bare/node.c` is `sketches/node` in plain C on top of it, output
+line for line the same, so `tools/link.py` works unchanged.
+
 ## Next steps
 
 1. Raise the base station's antenna (a window, an upstairs room) and walk

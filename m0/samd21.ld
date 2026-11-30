@@ -42,4 +42,8 @@ SECTIONS
         . = ALIGN(4);
         _ebss = .;
     } > RAM
+
+    /* the C library's heap (sbrk) would start here; we don't use one */
+    PROVIDE(end = _ebss);
+    PROVIDE(_end = _ebss);
 }

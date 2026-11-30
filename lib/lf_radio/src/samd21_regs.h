@@ -105,4 +105,60 @@
 #define SYST_CVR             REG32(0xE000E018)
 #define SCB_VTOR             REG32(0xE000ED08)
 
+/* More clock gates and IDs for USB */
+#define PM_AHBMASK           REG32(0x40000414)
+#define PM_AHBMASK_USB       (1u << 6)
+#define PM_APBBMASK          REG32(0x4000041C)
+#define PM_APBBMASK_USB      (1u << 5)
+#define GCLK_ID_USB          0x06
+#define PMUX_G               6                  /* USB D-/D+ on PA24/PA25 */
+
+/* NVIC and reset */
+#define NVIC_ISER            REG32(0xE000E100)
+#define SCB_AIRCR            REG32(0xE000ED0C)
+#define SCB_AIRCR_RESET      0x05FA0004u        /* VECTKEY | SYSRESETREQ */
+#define USB_IRQn             7
+
+/* USB device (32.8) */
+#define USB_BASE             0x41005000u
+#define USB_CTRLA            REG8(USB_BASE + 0x00)
+#define USB_SYNCBUSY         REG8(USB_BASE + 0x02)
+#define USB_CTRLB            REG16(USB_BASE + 0x08)
+#define USB_DADD             REG8(USB_BASE + 0x0A)
+#define USB_INTENSET         REG16(USB_BASE + 0x18)
+#define USB_INTFLAG          REG16(USB_BASE + 0x1C)
+#define USB_EPINTSMRY        REG16(USB_BASE + 0x20)
+#define USB_DESCADD          REG32(USB_BASE + 0x24)
+#define USB_PADCAL           REG16(USB_BASE + 0x28)
+#define USB_EPCFG(n)         REG8(USB_BASE + 0x100 + 0x20 * (n))
+#define USB_EPSTATUSCLR(n)   REG8(USB_BASE + 0x104 + 0x20 * (n))
+#define USB_EPSTATUSSET(n)   REG8(USB_BASE + 0x105 + 0x20 * (n))
+#define USB_EPSTATUS(n)      REG8(USB_BASE + 0x106 + 0x20 * (n))
+#define USB_EPINTFLAG(n)     REG8(USB_BASE + 0x107 + 0x20 * (n))
+#define USB_EPINTENSET(n)    REG8(USB_BASE + 0x109 + 0x20 * (n))
+#define USB_CTRLA_SWRST      0x01
+#define USB_CTRLA_ENABLE     0x02
+#define USB_CTRLB_DETACH     0x0001
+#define USB_DADD_ADDEN       0x80
+#define USB_INT_EORST        (1u << 3)
+#define EPCFG_TYPE0(t)       ((uint8_t)(t))         /* bank 0 = OUT     */
+#define EPCFG_TYPE1(t)       ((uint8_t)((t) << 4))  /* bank 1 = IN      */
+#define EP_CONTROL 1
+#define EP_BULK    3
+#define EP_INTR    4
+#define EPST_DTGLOUT         0x01
+#define EPST_DTGLIN          0x02
+#define EPST_STALLRQ0        0x10
+#define EPST_STALLRQ1        0x20
+#define EPST_BK0RDY          0x40
+#define EPST_BK1RDY          0x80
+#define EPINT_TRCPT0         0x01
+#define EPINT_TRCPT1         0x02
+#define EPINT_RXSTP          0x10
+#define PCK_SIZE_64          (3u << 28)
+#define PCK_MULTI(n)         ((uint32_t)(n) << 14)
+#define PCK_COUNT_MASK       0x3FFFu
+/* factory USB pad calibration, NVM software calibration row (9.3.2) */
+#define NVM_SW_CALIB         0x00806020u
+
 #endif

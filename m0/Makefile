@@ -3,6 +3,7 @@
 # pinned arm-none-eabi-gcc that tools/setup.sh installed.
 #
 #   make -C m0                     build build/responder.bin
+#   make -C m0 APP=node flash       the bare-metal node, with our USB serial
 #   make -C m0 APP=responder flash  upload with bossac (1200-baud reset first)
 #
 # Once a bare-metal build is on the board it has no USB serial port, so
@@ -23,15 +24,16 @@ SIZE  := $(GCC)/arm-none-eabi-size
 PORT  ?= $(shell ls /dev/serial/by-id/ 2>/dev/null | grep M0 | head -1 | sed 's|^|/dev/serial/by-id/|')
 
 LIB   := $(ROOT)/lib/lf_radio/src
-SRCS  := startup.c board.c $(LIB)/lf_radio.c $(LIB)/lf_hal_samd21.c $(ROOT)/bare/$(APP).c
+SRCS  := startup.c board.c usb_samd21.c $(ROOT)/bare/usb_desc.c \
+         $(LIB)/lf_radio.c $(LIB)/lf_hal_samd21.c $(ROOT)/bare/$(APP).c
 CFLAGS := -mcpu=cortex-m0plus -mthumb -Os -g -std=gnu99 -Wall -Wextra \
           -ffunction-sections -fdata-sections -I$(LIB) -I$(ROOT)/bare
 LDFLAGS := -nostartfiles -T samd21.ld -Wl,--gc-sections -Wl,-Map=build/$(APP).map \
-           --specs=nano.specs -lgcc
+           --specs=nano.specs --specs=nosys.specs -lgcc
 
 all: build/$(APP).bin
 
-build/$(APP).elf: $(SRCS) samd21.ld $(wildcard $(LIB)/*.h) $(ROOT)/bare/board.h
+build/$(APP).elf: $(SRCS) samd21.ld $(wildcard $(LIB)/*.h) $(ROOT)/bare/board.h $(ROOT)/bare/usb_cdc.h
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(SRCS) $(LDFLAGS) -o $@
 	$(SIZE) $@
