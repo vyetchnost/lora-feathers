@@ -66,17 +66,21 @@ tools/lf flash node 32u4                 # the base station, stays on the Pi
 tools/link.py walk                       # log the walk as the base hears it
 ```
 
-## Bare metal (in progress)
+## Bare metal (no Arduino)
+
+Both boards run the same link on our own startup code, clocks, SPI, radio
+driver and USB serial port. Only the vendor bootloaders stay.
 
 ```
-make -C m0                               # build m0/build/responder.bin, no Arduino
-make -C m0 flash                         # upload with bossac
-tools/link.py ping --from 32u4 -n 20     # the 32u4 (node) tests the bare-metal M0
+make -C m0 APP=node flash                # node with USB serial; APP=responder: radio only
+make -C 32u4 APP=node flash
+tools/link.py ping -n 20                 # same host tools as the Arduino builds
+tools/link.py sweep --sf 7,9,11 --dbm 2,10 -n 5
 ```
 
-A bare-metal build has no USB serial port yet. To flash anything after it,
-double-tap the M0's reset button (red LED pulses) and flash within the
-bootloader's wait: `make -C m0 flash` or `tools/lf flash node m0`.
+`flash` uses the 1200-baud reset, so no buttons are needed while a `node`
+build is running. After a `responder` build (no USB), press reset once
+(32u4) or double-tap it (M0) and flash straight away.
 
 ## Docs
 
@@ -87,4 +91,4 @@ bootloader's wait: `make -C m0 flash` or `tools/lf flash node m0`.
 1. **regcheck**: reset the radio and read `RegVersion` (expect `0x12`), no transmitting.
 2. First packet: board A sends, board B receives at 915 MHz; print RSSI, SNR, CRC.
 3. Host tools on the Pi: scripted ping-pong, logs, decoding.
-4. Replace the Arduino layers one at a time, ending bare-metal.
+4. Replace the Arduino layers one at a time, ending bare-metal. **Done** for the link; the handheld is next.

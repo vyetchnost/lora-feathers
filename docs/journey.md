@@ -513,14 +513,23 @@ shared, so the interrupt handler saves and restores UENUM.
 - 1200-baud reset: 0x7777 at RAM 0x0800 (and at the top of RAM, for newer
   bootloaders) and a 120 ms watchdog reset, Caterina's convention.
 
+It passed on its first build: the 32u4 enumerated as
+`usb-lora-feathers_Feather_32u4_bare_0001-if00`, pings ran clean in both
+directions, the SF/power sweep completed, and `make -C 32u4 APP=node flash`
+reflashed it hands-off through the 1200-baud reset.
+
+With that, the link runs entirely on our own code on both boards: startup,
+clocks, timers, SPI, the radio driver, USB serial and the bootloader reset.
+Arduino is out of the picture; only the vendors' bootloaders and the
+compilers remain.
+
 ## Next steps
 
 1. Raise the base station's antenna (a window, an upstairs room) and walk
    the same route: height should buy back much of the terrain loss. The M0
    away from the Pi's USB noise.
-2. **Bare-metal, one layer at a time:** SPI first (SERCOM4 on the M0, the
-   SPI peripheral on the 32u4) behind the same `lf_hal`, then pins and
-   timing, then USB serial, then startup code and our own linker scripts.
+2. **Bare-metal handheld:** I2C on the M0's SERCOM3 for the OLED and the
+   fuel gauge, the buttons through PORT, so the handheld drops Arduino too.
 3. Our own flashing: drive the bootloaders' protocols (SAM-BA, AVR109) from
    a Python tool instead of bossac/avrdude.
 4. Range and settings: take one board outside and sweep SF and power.
