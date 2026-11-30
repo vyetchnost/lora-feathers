@@ -485,6 +485,34 @@ both chips will share.
 `bare/node.c` is `sketches/node` in plain C on top of it, output
 line for line the same, so `tools/link.py` works unchanged.
 
+**Result (18:27–18:36):** enumerated on the first flash (`New USB device
+found, idVendor=239a, idProduct=800b ... Product: Feather M0 bare`,
+`cdc_acm ... ttyACM0`), and `tools/link.py ping` ran 20/20 between the
+bare-metal `node` on the M0 and the bare-metal responder on the 32u4:
+both ends of the link, and the M0's USB, all our own code. The 1200-baud
+reset needed one fix (the erase instead of the magic word); after it,
+`make -C m0 APP=node flash` works hands-off again.
+
+### Step 3 on the 32u4
+
+`32u4/usb_avr.c` is the same CDC-ACM device on a very different
+controller. Endpoints are FIFOs in the controller's own 832-byte memory,
+selected through UENUM and read or written a byte at a time through UEDATX;
+status bits in UEINTX clear when written with 0. The selected endpoint is
+shared, so the interrupt handler saves and restores UENUM.
+
+- Clocks: the USB pads' regulator on, the PLL from the 8 MHz crystal at
+  96 MHz, USB at PLL/2 = 48 MHz.
+- Endpoints 0 (control, 64), 1 (interrupt IN, 8), 2 (bulk OUT, 64) and
+  3 (bulk IN, 64), configured in ascending order as the DPRAM allocator
+  requires.
+- SET_ADDRESS by the datasheet's recipe: address in UDADDR, zero-length
+  status packet, then ADDEN.
+- Flow control: a full receive ring leaves the OUT bank unread and its
+  interrupt off, and the host gets NAKs until the program catches up.
+- 1200-baud reset: 0x7777 at RAM 0x0800 (and at the top of RAM, for newer
+  bootloaders) and a 120 ms watchdog reset, Caterina's convention.
+
 ## Next steps
 
 1. Raise the base station's antenna (a window, an upstairs room) and walk

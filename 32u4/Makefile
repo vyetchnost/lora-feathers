@@ -3,6 +3,7 @@
 # pinned avr-gcc that tools/setup.sh installed.
 #
 #   make -C 32u4                     build build/responder.hex
+#   make -C 32u4 APP=node flash       the bare-metal node, with our USB serial
 #   make -C 32u4 APP=responder flash  upload with avrdude (AVR109 bootloader)
 #
 # The Caterina bootloader runs for about 8 s after a reset. While an Arduino
@@ -24,7 +25,8 @@ SIZE    := $(BIN)/avr-size
 AVRDUDE := $(AVRDUDE_DIR)/bin/avrdude -C $(AVRDUDE_DIR)/etc/avrdude.conf
 
 LIB   := $(ROOT)/lib/lf_radio/src
-SRCS  := board.c $(LIB)/lf_radio.c $(LIB)/lf_hal_avr.c $(ROOT)/bare/$(APP).c
+SRCS  := board.c usb_avr.c $(ROOT)/bare/usb_desc.c \
+         $(LIB)/lf_radio.c $(LIB)/lf_hal_avr.c $(ROOT)/bare/$(APP).c
 CFLAGS := -mmcu=atmega32u4 -DF_CPU=8000000UL -Os -g -std=gnu99 -Wall -Wextra \
           -ffunction-sections -fdata-sections -I$(LIB) -I$(ROOT)/bare
 LDFLAGS := -mmcu=atmega32u4 -Wl,--gc-sections -Wl,-Map=build/$(APP).map
@@ -38,7 +40,7 @@ find_port = $(shell ls /dev/serial/by-id/ 2>/dev/null | grep -i feather | grep -
 
 all: build/$(APP).hex
 
-build/$(APP).elf: $(SRCS) $(wildcard $(LIB)/*.h) $(ROOT)/bare/board.h
+build/$(APP).elf: $(SRCS) $(wildcard $(LIB)/*.h) $(ROOT)/bare/board.h $(ROOT)/bare/usb_cdc.h
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(SRCS) $(LDFLAGS) -o $@
 	$(SIZE) $@
