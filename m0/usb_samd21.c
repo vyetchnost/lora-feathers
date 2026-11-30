@@ -33,6 +33,10 @@ static uint8_t cdc_in[CDC_PACKET] __attribute__((aligned(4)));
 static volatile uint8_t rx[RING], tx[RING];
 static volatile uint16_t rx_head, rx_tail, tx_head, tx_tail;
 static volatile uint8_t configured, dtr, in_busy, out_held;
+/* Set when output waited 50 ms and nothing moved: the cable was pulled
+ * (the controller can't tell us) or the terminal stopped reading. Output
+ * is then dropped at once until the host takes a packet again. */
+static volatile uint8_t tx_stalled;
 static volatile uint8_t pending_addr, ep0_expect_out, want_bootloader;
 static uint8_t line_coding[7] = { 0x00, 0xC2, 0x01, 0x00, 0, 0, 8 };  /* 115200 8N1 */
 
@@ -83,6 +87,7 @@ static void tx_kick(void)                       /* called with USB IRQ masked or
     ep_desc[CDC_EP_IN].bank[1].pcksize = PCK_SIZE_64 | n;
     in_busy = 1;
     USB_EPSTATUSSET(CDC_EP_IN) = EPST_BK1RDY;
+    tx_stalled = 0;
 }
 
 static void configure_cdc(void)
@@ -97,6 +102,8 @@ static void configure_cdc(void)
     in_busy = 0;
     out_held = 0;
     cdc_arm_out();
+    tx_head = tx_tail = 0;                  /* drop output from before */
+    tx_stalled = 0;
     configured = 1;
 }
 
@@ -316,7 +323,8 @@ void usb_cdc_putc(uint8_t c)
     uint16_t next = (tx_head + 1) & (RING - 1);
     /* wait for room while a terminal is reading; otherwise drop */
     while (next == tx_tail) {
-        if (!usb_cdc_ready() || lf_hal_millis() - t0 > 50) return;
+        if (!usb_cdc_ready() || tx_stalled) return;
+        if (lf_hal_millis() - t0 > 50) { tx_stalled = 1; return; }
     }
     tx[tx_head] = c;
     tx_head = next;

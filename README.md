@@ -74,6 +74,7 @@ driver and USB serial port. Only the vendor bootloaders stay.
 ```
 make -C m0 APP=node flash                # node with USB serial; APP=responder: radio only
 make -C 32u4 APP=node flash
+make -C m0 APP=handheld flash            # the handheld, also Arduino-free
 tools/link.py ping -n 20                 # same host tools as the Arduino builds
 tools/link.py sweep --sf 7,9,11 --dbm 2,10 -n 5
 ```

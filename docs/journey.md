@@ -539,13 +539,29 @@ runs the same program on our start-up, clocks, USB serial and the buttons
 read straight from PORT (pull-ups via PINCFG.PULLEN plus OUT set).
 
 
+**First try under the Arduino sketch:** the screen worked (it only ever
+receives) but the fuel gauge didn't. Its set-up is writes only, so the gauge
+was refusing writes the OLED accepted. Two changes brought it back, both
+what SMBus asks for: an SDA hold time of 300-600 ns (it was zero, legal for
+I2C), and waits of up to 30 ms instead of 5 (SMBus lets a device hold SCL
+for 25). The screen now shows which gauge step failed and how, if one does.
+
+**Bare handheld:** passed. Splash, gauge (100.0 %, 4.19 V), every SF and
+power step with both buttons, markers in the base's log, and the fallback.
+
+**One leftover:** off USB, the buttons got sluggish. Neither USB driver
+notices a pulled cable, so the debug lines filled the send buffer and every
+character then waited its 50 ms before being dropped, about 2.5 s per line.
+Now one such wait marks output stalled and the rest is dropped at once
+until the host takes a packet; configuring the port empties the buffer.
+
+
 ## Next steps
 
 1. Raise the base station's antenna (a window, an upstairs room) and walk
    the same route: height should buy back much of the terrain loss. The M0
    away from the Pi's USB noise.
-2. **Bare-metal handheld:** I2C on the M0's SERCOM3 for the OLED and the
-   fuel gauge, the buttons through PORT, so the handheld drops Arduino too.
+2. A walk with the bare handheld against the base in the window.
 3. Our own flashing: drive the bootloaders' protocols (SAM-BA, AVR109) from
    a Python tool instead of bossac/avrdude.
 4. Range and settings: take one board outside and sweep SF and power.

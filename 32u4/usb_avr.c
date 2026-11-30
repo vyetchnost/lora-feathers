@@ -18,6 +18,9 @@
 static volatile uint8_t rx[RING], tx[RING];
 static volatile uint8_t rx_head, rx_tail, tx_head, tx_tail;
 static volatile uint8_t configured, dtr, out_held;
+/* Set when output waited 50 ms and nothing moved (cable pulled, or the
+ * terminal stopped reading): drop output at once until a packet goes. */
+static volatile uint8_t tx_stalled;
 static uint8_t line_coding[7] = { 0x00, 0xC2, 0x01, 0x00, 0, 0, 8 };  /* 115200 8N1 */
 
 /* ---------------------------------------------------------------- helpers */
@@ -101,6 +104,8 @@ static void handle_setup(void)
                 config_ep(CDC_EP_IN,     (2 << 6) | 1, (3 << 4) | (1 << ALLOC));  /* bulk IN, 64  */
                 UERST = 0x0E; UERST = 0;        /* reset endpoints 1-3 */
                 out_held = 0;
+                tx_head = tx_tail = 0;                  /* drop output from before */
+                tx_stalled = 0;
                 configured = 1;
             } else {
                 configured = 0;
@@ -199,6 +204,7 @@ static void tx_kick(void)
     }
     if (n) {
         UEINTX = (uint8_t)~((1 << TXINI) | (1 << FIFOCON));             /* send */
+        tx_stalled = 0;
         if (tx_tail != tx_head) UEIENX = (1 << TXINE);
     }
 }
@@ -247,7 +253,8 @@ void usb_cdc_putc(uint8_t c)
     uint32_t t0 = lf_hal_millis();
     uint8_t next = (uint8_t)((tx_head + 1) % RING);
     while (next == tx_tail) {
-        if (!usb_cdc_ready() || lf_hal_millis() - t0 > 50) return;
+        if (!usb_cdc_ready() || tx_stalled) return;
+        if (lf_hal_millis() - t0 > 50) { tx_stalled = 1; return; }
     }
     tx[tx_head] = c;
     tx_head = next;
