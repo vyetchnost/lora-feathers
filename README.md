@@ -66,6 +66,18 @@ tools/lf flash node 32u4                 # the base station, stays on the Pi
 tools/link.py walk                       # log the walk as the base hears it
 ```
 
+## Bare metal (in progress)
+
+```
+make -C m0                               # build m0/build/responder.bin, no Arduino
+make -C m0 flash                         # upload with bossac
+tools/link.py ping --from 32u4 -n 20     # the 32u4 (node) tests the bare-metal M0
+```
+
+A bare-metal build has no USB serial port yet. To flash anything after it,
+double-tap the M0's reset button (red LED pulses) and flash within the
+bootloader's wait: `make -C m0 flash` or `tools/lf flash node m0`.
+
 ## Docs
 
 `docs/journey.md`: how it went, what broke, measurements.

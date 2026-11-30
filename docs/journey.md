@@ -387,8 +387,37 @@ Arduino core. `HAL=arduino tools/lf ...` builds the old way, for comparison.
 - Pin assignments checked against Adafruit's board variants (`feather_m0`
   `variant.cpp`, `feather32u4` `pins_arduino.h`).
 
-*Test: rebuild `node` on both boards and repeat the desk ping and sweep;
-the numbers should not change.*
+**Result (17:41):** 20/20 pings and 90/90 in the sweep; time on air still
+within 0.5 ms of the formula at SF7, 9 and 11; round trips 90, 296 and
+1182 ms, a millisecond quicker than through the Arduino SPI library (no
+transaction bookkeeping). The radio now runs on our register code on both
+chips.
+
+The first attempt failed to link: the three new files had never been
+committed (`git commit -a` skips untracked files), so the Pi built the new
+`lf_hal_arduino.cpp`, which hands SPI to files that weren't there.
+
+### Step 2: our own startup (M0 first)
+
+`m0/` now builds without the Arduino core, with a plain Makefile and the
+pinned `arm-none-eabi-gcc`:
+
+- **`samd21.ld`**: flash from 0x2000 (the bootloader keeps its 8 KB),
+  32 KB RAM, initialised data copied from flash, stack at the top of RAM.
+- **`startup.c`**: the vector table (16 Cortex-M0+ entries and the SAMD21's
+  28 interrupts) and a reset handler that copies `.data`, zeroes `.bss`,
+  points VTOR at our table and calls `main`.
+- **`board.c`**: clocks (the 32.768 kHz crystal on generator 1, DFLL48M
+  locked to it at ×1465, generator 0 from the DFLL, one flash wait state),
+  SysTick at 1 ms for `lf_hal_millis` and `lf_hal_delay_ms`, the LED on PA17.
+  The GCLK block is reset first, which puts generator 0 back on the 8 MHz
+  RC oscillator so the DFLL the bootloader left running can be reprogrammed
+  safely.
+- **`bare/responder.c`**: the first program, portable C over `lf_radio`,
+  `lf_hal` and a two-function `board.h`. It does what `node` does when
+  nobody types at it: answers PINGs, follows CFG, falls back after 20 s of
+  silence. With no USB yet, the 32u4 running `node` tests it:
+  `tools/link.py ping --from 32u4`.
 
 ## Next steps
 

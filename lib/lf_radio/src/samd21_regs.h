@@ -56,4 +56,53 @@
 #define SPI_SYNCBUSY_ENABLE  0x02
 #define SPI_SYNCBUSY_CTRLB   0x04
 
+/* NVMCTRL: flash wait states (22.8.2); 1 is needed above 24 MHz at 3.3 V */
+#define NVMCTRL_CTRLB        REG32(0x41004004)
+#define NVMCTRL_CTRLB_RWS(x) ((uint32_t)(x) << 1)
+
+/* PM: APBA gates (GCLK, SYSCTRL live on APBA) */
+#define PM_APBAMASK          REG32(0x40000418)
+#define PM_APBAMASK_GCLK     (1u << 3)
+
+/* SYSCTRL: oscillators (17.8) */
+#define SYSCTRL_PCLKSR       REG32(0x4000080C)
+#define PCLKSR_XOSC32KRDY    (1u << 1)
+#define PCLKSR_DFLLRDY       (1u << 4)
+#define PCLKSR_DFLLLCKF      (1u << 6)
+#define PCLKSR_DFLLLCKC      (1u << 7)
+#define SYSCTRL_XOSC32K      REG16(0x40000814)
+#define XOSC32K_ENABLE       (1u << 1)
+#define XOSC32K_XTALEN       (1u << 2)
+#define XOSC32K_EN32K        (1u << 3)
+#define XOSC32K_STARTUP(x)   ((uint16_t)(x) << 8)
+#define SYSCTRL_DFLLCTRL     REG16(0x40000824)
+#define DFLLCTRL_ENABLE      (1u << 1)
+#define DFLLCTRL_MODE        (1u << 2)      /* closed loop               */
+#define DFLLCTRL_QLDIS       (1u << 9)
+#define DFLLCTRL_WAITLOCK    (1u << 11)
+#define SYSCTRL_DFLLMUL      REG32(0x4000082C)
+#define DFLLMUL_MUL(x)       ((uint32_t)(x))
+#define DFLLMUL_FSTEP(x)     ((uint32_t)(x) << 16)
+#define DFLLMUL_CSTEP(x)     ((uint32_t)(x) << 26)
+
+/* GCLK: control and generators (15.8) */
+#define GCLK_CTRL            REG8(0x40000C00)
+#define GCLK_CTRL_SWRST      0x01
+#define GCLK_GENCTRL         REG32(0x40000C04)
+#define GCLK_GENCTRL_ID(x)   ((uint32_t)(x))
+#define GCLK_GENCTRL_SRC(x)  ((uint32_t)(x) << 8)
+#define GCLK_GENCTRL_GENEN   (1u << 16)
+#define GCLK_GENCTRL_IDC     (1u << 17)
+#define GCLK_SRC_XOSC32K     5
+#define GCLK_SRC_DFLL48M     7
+#define GCLK_GENDIV          REG32(0x40000C08)
+#define GCLK_GENDIV_ID(x)    ((uint32_t)(x))
+#define GCLK_ID_DFLL48       0x00
+
+/* Cortex-M0+ core: SysTick and the vector table offset */
+#define SYST_CSR             REG32(0xE000E010)
+#define SYST_RVR             REG32(0xE000E014)
+#define SYST_CVR             REG32(0xE000E018)
+#define SCB_VTOR             REG32(0xE000ED08)
+
 #endif
