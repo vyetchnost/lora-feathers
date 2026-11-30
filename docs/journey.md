@@ -419,6 +419,31 @@ pinned `arm-none-eabi-gcc`:
   silence. With no USB yet, the 32u4 running `node` tests it:
   `tools/link.py ping --from 32u4`.
 
+**Result (17:56):** first build, first flash, first try. The whole program
+is **2,864 bytes** of code (12 data, 8 bss), against 28.5 KB for the Arduino
+`node` on the same board. 40/40 pings from the 32u4, 51 ms on air, the LED
+flashing for each answer and every 4 s. Reset handler, crystal-locked
+48 MHz, SysTick, SERCOM4 SPI and the radio, with no vendor code but the
+compiler's libgcc.
+
+### Step 2 on the 32u4
+
+`32u4/` builds the same `bare/responder.c` with the pinned avr-gcc and no
+Arduino core. The C runtime start-up (vectors, stack, `.data`/`.bss`) is
+avr-libc's, which comes with the compiler. `32u4/board.c` adds:
+
+- **The watchdog, first:** Caterina leaves the program by a watchdog
+  reset, and after one the watchdog stays enabled with a short timeout. A
+  function in `.init3` clears MCUSR and disables it before `.data` is even
+  copied, or the board would reset itself in a loop.
+- **Clock and tick:** prescaler off (8 MHz), Timer0 in CTC mode,
+  8 MHz / 64 / 125 = 1 kHz, `millis` read with interrupts off (a 32-bit
+  value on an 8-bit CPU).
+- **USB frozen** (no stack yet) and the LED on PC7.
+
+Flashing goes through avrdude and Caterina's AVR109 protocol; `make flash`
+waits for Caterina's own USB name, `Adafruit_In_Adafruit_Feather`.
+
 ## Next steps
 
 1. Raise the base station's antenna (a window, an upstairs room) and walk
