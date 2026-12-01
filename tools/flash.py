@@ -184,13 +184,24 @@ def crc16_xmodem(data, crc=0):
 class SamBa:
     def __init__(self, port):
         self.p = port
+        time.sleep(0.5)                     # as bossac does after opening
         self.p.drain()
-        self.p.write("N#")                  # binary replies
-        r = self.p.read(2, 2.0)
-        if r != b"\n\r":
-            raise IOError(f"not a SAM-BA monitor (N# -> {r!r})")
-        self.p.write("V#")
-        self.version = self.p.read_until(b"\n\r").decode(errors="replace").strip()
+        # "N#" selects binary replies. Its "\n\r" answer depends on the
+        # bootloader's starting mode, so (like bossac) it isn't checked:
+        # whatever comes back is drained, and "V#" is the real test.
+        self.p.write("N#")
+        self.p.drain(0.3)
+        for attempt in range(3):
+            self.p.write("V#")
+            try:
+                self.version = self.p.read_until(b"\n\r", 2.0).decode(errors="replace").strip()
+                break
+            except IOError:
+                if attempt == 2:
+                    raise IOError("no answer to V#: not a SAM-BA bootloader?")
+                self.p.drain(0.5)
+                self.p.write("N#")
+                self.p.drain(0.3)
 
     def expect(self, cmd, reply, timeout=2.0):
         self.p.write(cmd)
@@ -246,7 +257,7 @@ def m0_bootloader_port(args):
     boot = wait_for(m0, 10)
     if not boot:
         sys.exit("no M0 bootloader port: double-tap reset, then --no-reset")
-    time.sleep(0.3)
+    print(f"== bootloader port {os.path.basename(boot)}")
     return os.path.realpath(boot)
 
 
@@ -339,6 +350,7 @@ def avr_bootloader_port(args):
         b = wait_for(boot, 15)
     if not b:
         sys.exit("no 32u4 bootloader port")
+    print(f"== bootloader port {os.path.basename(b)}")
     time.sleep(0.3)
     return os.path.realpath(b)
 
