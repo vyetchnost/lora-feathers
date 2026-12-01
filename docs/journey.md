@@ -636,6 +636,15 @@ simulators on pseudo-terminals, written from the same reading of the
 protocols, which checks the tool's own framing and bookkeeping but not
 that reading.
 
+The real M0 bootloader (`v1.1 [Arduino:XYZ] Jan 15 2021`) differed from that
+reading twice. It didn't answer `N#` at first, so, like bossac, the tool now
+drains whatever comes back and uses `V#` as the real test. And it sends the
+version string's terminating zero after the `\n\r`: left in the buffer, it
+shifted every later reply by one byte, which showed as a chip ID of
+0x01030500 (a stray 00 and three bytes of 0x10010305) and an erase reply
+starting with the ID's last byte, 0x10. With both fixed: 13 KB written and
+CRC-checked in about a second, and the handheld back up.
+
 
 ## Next steps
 
