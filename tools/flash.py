@@ -251,13 +251,14 @@ def m0_bootloader_port(args):
 
 
 def flash_m0(args, start, image):
-    if start == 0 and args.image.endswith(".bin"):
-        start = M0_APP                          # our .bin files are linked at 0x2000
-    if start < M0_APP:
-        sys.exit(f"image starts at 0x{start:X}: below 0x{M0_APP:X} is the bootloader, refusing")
-    image = pad(image, 64)
-    if start + len(image) > M0_FLASH_END:
-        sys.exit(f"image too big: {len(image)} bytes from 0x{start:X}")
+    if args.image:
+        if start == 0 and args.image.endswith(".bin"):
+            start = M0_APP                      # our .bin files are linked at 0x2000
+        if start < M0_APP:
+            sys.exit(f"image starts at 0x{start:X}: below 0x{M0_APP:X} is the bootloader, refusing")
+        image = pad(image, 64)
+        if start + len(image) > M0_FLASH_END:
+            sys.exit(f"image too big: {len(image)} bytes from 0x{start:X}")
     path = m0_bootloader_port(args)
     print(f"== SAM-BA on {path}")
     sb = SamBa(Port(path))
@@ -343,7 +344,7 @@ def avr_bootloader_port(args):
 
 
 def flash_32u4(args, start, image):
-    if start != 0:
+    if args.image and start != 0:
         sys.exit(f"image starts at 0x{start:X}; a 32u4 program starts at 0")
     image = pad(image, AVR_PAGE)
     if len(image) > AVR_BOOT:
