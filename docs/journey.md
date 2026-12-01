@@ -602,14 +602,30 @@ over about 0.3 s). The base prints `nf` and the handheld's `h_nf` with
 every PING, the walk CSV logs both plus the settings, and the handheld
 shows its own on screen.
 
+**First noise readings** (desk, SF7 at 2 dBm, the base in the window at
+about -116 dBm throughout):
+
+| handheld | its noise floor |
+|---|---|
+| on USB, next to the Pi | -101 to -102 dBm |
+| on battery, set down | -115 dBm |
+| on battery, held as on a walk | -117 to -118 dBm |
+
+The handheld itself is quiet, display and all: on battery it matches the
+base, close to the receiver's own floor (about -117 dBm at 125 kHz). A USB
+cable to the Pi adds about 14 dB of noise, the same amount the base gained
+by leaving the desk. So the walk's 8.5 dB difference isn't the handheld's
+own noise; it must be out on the route (other 915 MHz transmitters near the
+street, such as utility meters, would do it). The next walk logs both noise
+floors and should say.
+
 ## Next steps
 
 1. Raise the base station's antenna (a window, an upstairs room) and walk
    the same route: height should buy back much of the terrain loss. The M0
    away from the Pi's USB noise.
-2. Find the handheld's extra noise: compare its `nf` with the base's side
-   by side, then with the display blanked, on USB versus battery, held
-   versus set down.
+2. A walk logging both noise floors, to see where the handheld's extra
+   noise on the route comes from.
 3. Our own flashing: drive the bootloaders' protocols (SAM-BA, AVR109) from
    a Python tool instead of bossac/avrdude.
 4. Range and settings: take one board outside and sweep SF and power.
