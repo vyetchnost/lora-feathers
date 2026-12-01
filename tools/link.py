@@ -213,11 +213,13 @@ def dump(boards, base, clear):
         rows.clear()
         end.clear()
         t_dump = time.time()
-        b.send("log dump")
+        b.send("")                              # end whatever is in its command buffer
+        b.send("log dump")                      # (e.g. a probe's "AT" when it just appeared)
         seen, idle = 0, 0
-        while not end and idle < 9:             # give up after 9 s with nothing new
-            pump([b], on_line, timeout=3, echo=False)
-            idle = 0 if len(rows) > seen else idle + 3
+        # give up after 3 s if nothing at all comes back, 9 s once records flow
+        while not end and idle < (9 if rows else 3):
+            pump([b], on_line, timeout=1 if not rows else 3, echo=False)
+            idle = 0 if len(rows) > seen else idle + (1 if not rows else 3)
             seen = len(rows)
         if end and len(rows) == int(end.get("n", -1)):
             break
