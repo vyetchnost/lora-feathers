@@ -195,6 +195,9 @@ class SamBa:
             self.p.write("V#")
             try:
                 self.version = self.p.read_until(b"\n\r", 2.0).decode(errors="replace").strip()
+                # The Arduino bootloader sends the string's terminating zero
+                # after "\n\r"; left in, it shifts every later reply by a byte.
+                self.p.drain(0.2)
                 break
             except IOError:
                 if attempt == 2:
