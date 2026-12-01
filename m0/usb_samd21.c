@@ -175,6 +175,10 @@ static void handle_setup(const uint8_t *s)
             if ((value & 1) && !dtr) {          /* a terminal just opened the port: */
                 tx_head = tx_tail = 0;          /* start it on fresh output, not */
                 tx_stalled = 0;                 /* lines saved up while closed   */
+                if (in_busy) {                  /* nor a packet left waiting in the */
+                    USB_EPSTATUSCLR(CDC_EP_IN) = EPST_BK1RDY;   /* bank; never sent, */
+                    in_busy = 0;                /* so the data toggle is unaffected */
+                }
             }
             dtr = (uint8_t)(value & 1);
             /* the Arduino convention: closing a port opened at 1200 baud */

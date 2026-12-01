@@ -187,6 +187,9 @@ def summary(src, res, cfg=None, length=16):
     return s
 
 
+REC = re.compile(r"(?:^|[^A-Za-z_])r((?: -?\d+){14})\s*$")
+
+
 def dump(boards, base, clear):
     """Download the handheld's flash log (bare/handheld.c, m0/flashlog.c) and
     write it as a CSV like walk's, both ends' view in every row."""
@@ -197,10 +200,9 @@ def dump(boards, base, clear):
     def on_line(name, line):
         if name != "m0":
             return False
-        if line.startswith("r "):
-            f = line.split()[1:]
-            if len(f) == 14:
-                rows.append([int(x) for x in f])
+        m = REC.search(line)                    # also when a fragment is stuck on the front
+        if m:
+            rows.append([int(x) for x in m.group(1).split()])
             return False
         if line.startswith("log end"):
             end.update(kv(line))
@@ -217,9 +219,12 @@ def dump(boards, base, clear):
             pump([b], on_line, timeout=3, echo=False)
             idle = 0 if len(rows) > seen else idle + 3
             seen = len(rows)
-        if end:
+        if end and len(rows) == int(end.get("n", -1)):
             break
-        print(f"  the log stopped after {len(rows)} records; asking again")
+        if end:
+            print(f"  {int(end.get('n', 0)) - len(rows)} of {end.get('n')} records garbled; asking again")
+        else:
+            print(f"  the log stopped after {len(rows)} records; asking again")
     if not end:
         sys.exit(f"no end of log after {len(rows)} records (is the handheld running bare/handheld?)")
     n = int(end.get("n", -1))
@@ -233,7 +238,10 @@ def dump(boards, base, clear):
         if r[3] & 2:                            # [i, t_ms, seq, flags, ...]
             cur = {"no": r[2], "recs": []}
             sessions.append(cur)
-        elif cur is not None:
+        else:
+            if cur is None:                     # its session record was lost
+                cur = {"no": "?", "recs": []}
+                sessions.append(cur)
             cur["recs"].append(r)
     with open(base + ".csv", "w") as f:
         f.write("session,time,t_s,seq,ok,sf,dbm,base_rssi,base_snr,base_nf,base_v,"
