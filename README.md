@@ -91,6 +91,21 @@ It uses the 1200-baud reset, so no buttons are needed while a `node`
 build is running. After a `responder` build (no USB), press reset once
 (32u4) or double-tap it (M0) and flash straight away.
 
+## Walks without the Pi
+
+The bare handheld logs every ping to its own flash: both ends' signal and
+SNR, both noise floors, both batteries (the base reads its LiPo through the
+Feather 32u4's divider on D9), settings and markers. The base can be
+anywhere on a battery. Back home, with the handheld on USB:
+
+```
+tools/link.py dump            # logs/<time>-dump.csv, one row per ping
+tools/link.py dump --clear    # the same, then empty the log
+```
+
+About 8000 pings fit (2.3 h at SF7, 9 h at SF12); the screen's bottom line
+shows the count. Reflashing the M0 empties the log, so download first.
+
 ## Docs
 
 `docs/journey.md`: how it went, what broke, measurements.

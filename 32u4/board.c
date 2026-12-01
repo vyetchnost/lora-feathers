@@ -66,3 +66,23 @@ void lf_hal_delay_ms(uint16_t d)
     uint32_t t0 = lf_hal_millis();
     while (lf_hal_millis() - t0 < d) { }
 }
+
+/* Battery: the Feather 32u4 has a divider (2 x 100k) from the LiPo to D9,
+ * which is PB5 = ADC12. AVcc (3.3 V) reference, ADC clock 8 MHz / 64 =
+ * 125 kHz; the first conversion after selecting the input is discarded.
+ * The ADC is switched off again afterwards. */
+uint16_t board_vbat_mv(void)
+{
+    uint16_t v = 0;
+    DIDR2 |= (1 << ADC12D);                 /* no digital input buffer on it */
+    ADCSRB = (1 << MUX5);                   /* ADC12 = MUX5 + MUX4:0 00100 */
+    ADMUX = (1 << REFS0) | (1 << MUX2);
+    ADCSRA = (1 << ADEN) | (1 << ADPS2) | (1 << ADPS1);
+    for (uint8_t i = 0; i < 2; i++) {
+        ADCSRA |= (1 << ADSC);
+        while (ADCSRA & (1 << ADSC)) { }
+        v = ADC;
+    }
+    ADCSRA = 0;
+    return (uint16_t)((uint32_t)v * 2 * 3300 / 1024);
+}

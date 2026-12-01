@@ -130,6 +130,10 @@ static void handle_setup(void)
             ep0_send(line_coding, 7);
             return;
         case 0x22:                              /* SET_CONTROL_LINE_STATE */
+            if ((value & 1) && !dtr) {          /* a terminal just opened the port: */
+                tx_head = tx_tail = 0;          /* start it on fresh output, not */
+                tx_stalled = 0;                 /* lines saved up while closed   */
+            }
             dtr = (uint8_t)(value & 1);
             clear_in();
             if (!dtr && line_coding[0] == 0xB0 && line_coding[1] == 0x04 &&

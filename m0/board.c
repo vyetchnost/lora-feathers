@@ -81,3 +81,7 @@ void lf_hal_delay_ms(uint16_t d)
     uint32_t t0 = ms;
     while (ms - t0 < d) { }
 }
+
+/* The Feather M0's battery divider is on D9 (PA07), which the OLED wing
+ * uses for button A; the handheld has the LC709203F instead. */
+uint16_t board_vbat_mv(void) { return 0; }

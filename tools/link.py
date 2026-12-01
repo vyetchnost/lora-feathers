@@ -6,6 +6,7 @@
     tools/link.py ping [--from m0] [-n 20] [--interval 1000] [--len 16]
     tools/link.py sweep [--sf 7,9,11] [--dbm 2,5,10] [-n 10]
     tools/link.py walk                        log the handheld's walk (base on USB)
+    tools/link.py dump [--clear]              download the handheld's own walk log
 
 With only one board plugged in (the other on a USB charger elsewhere, running
 the same node sketch), ping and sweep still work: the far board answers
@@ -186,11 +187,87 @@ def summary(src, res, cfg=None, length=16):
     return s
 
 
+def dump(boards, base, clear):
+    """Download the handheld's flash log (bare/handheld.c, m0/flashlog.c) and
+    write it as a CSV like walk's, both ends' view in every row."""
+    if "m0" not in boards:
+        sys.exit("dump: the handheld (M0) isn't on USB")
+    b = boards["m0"]
+    rows, end = [], {}
+    def on_line(name, line):
+        if name != "m0":
+            return False
+        if line.startswith("r "):
+            f = line.split()[1:]
+            if len(f) == 14:
+                rows.append([int(x) for x in f])
+            return False
+        if line.startswith("log end"):
+            end.update(kv(line))
+            return True
+        return False
+    print("downloading the handheld's log...")
+    t_dump = time.time()
+    b.send("log dump")
+    pump([b], on_line, timeout=180, echo=False)
+    if not end:
+        sys.exit(f"no end of log after {len(rows)} records (is the handheld running bare/handheld?)")
+    n = int(end.get("n", -1))
+    now_ms = int(end["now"]) if "now" in end else None
+    missing = n - len(rows)
+
+    # sessions start at a record with flags bit1; t_ms counts from that boot.
+    # Only the last session is still running, so only it gets clock times.
+    sessions, cur = [], None
+    for r in rows:
+        if r[3] & 2:                            # [i, t_ms, seq, flags, ...]
+            cur = {"no": r[2], "recs": []}
+            sessions.append(cur)
+        elif cur is not None:
+            cur["recs"].append(r)
+    with open(base + ".csv", "w") as f:
+        f.write("session,time,t_s,seq,ok,sf,dbm,base_rssi,base_snr,base_nf,base_v,"
+                "hand_rssi,hand_snr,hand_nf,batt,mark\n")
+        for si, se in enumerate(sessions):
+            live = si == len(sessions) - 1 and now_ms is not None
+            for r in se["recs"]:
+                i, t_ms, seq, flags, dbm, hr, hs, br, bs, hnf, bnf, batt, mark, bv = r
+                ok = flags & 1
+                hs, bs = (hs - 256 if hs > 127 else hs), (bs - 256 if bs > 127 else bs)
+                dbm = dbm - 256 if dbm > 127 else dbm
+                clock = time.strftime("%H:%M:%S", time.localtime(t_dump - (now_ms - t_ms) / 1000)) if live else ""
+                f.write(",".join(str(x) for x in [
+                    se["no"], clock, f"{t_ms / 1000:.1f}", seq, ok, flags >> 4, dbm,
+                    -br if ok else "", f"{bs / 4:.2f}" if ok else "", -bnf if ok and bnf else "",
+                    f"{bv * 20 / 1000:.2f}" if ok and bv else "",
+                    -hr if ok else "", f"{hs / 4:.2f}" if ok else "", -hnf if hnf else "",
+                    "" if batt == 255 else batt, mark]) + "\n")
+    for se in sessions:
+        recs = se["recs"]
+        if not recs:
+            continue
+        good = sum(r[3] & 1 for r in recs)
+        mins = (recs[-1][1] - recs[0][1]) / 60000
+        print(f"  session {se['no']}: {len(recs)} pings over {mins:.0f} min, {good} answered "
+              f"({100 * good // len(recs)}%)")
+    print(f"{len(rows)} records" + (f", {missing} MISSING (dropped on USB?)" if missing else "") +
+          f"\ncsv: {base}.csv")
+    if clear:
+        if missing:
+            print("not clearing: the download had gaps; run dump again")
+            return
+        b.send("log clear")
+        _, line = pump([b], lambda nm, l: l.startswith(("log cleared", "err")), 15, echo=False)
+        print(f"handheld: {line}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("watch")
     sub.add_parser("walk")
+    p = sub.add_parser("dump"); p.add_argument("--clear", action="store_true",
+                                               help="empty the handheld's log after a clean download")
     p = sub.add_parser("send"); p.add_argument("board", choices=["m0", "32u4"]); p.add_argument("text")
     for name in ("ping", "sweep"):
         p = sub.add_parser(name)
@@ -214,6 +291,9 @@ def main():
             pump(list(boards.values()), timeout=1e9)
         except KeyboardInterrupt:
             pass
+        return
+    if a.cmd == "dump":
+        dump(boards, base, a.clear)
         return
     if a.cmd == "walk":
         csv = open(base + ".csv", "w", buffering=1)

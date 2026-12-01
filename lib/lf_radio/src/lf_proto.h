@@ -12,7 +12,10 @@
  *               heard, battery % (0xFF = unknown), marker number, and its
  *               noise floor as -dBm (0 = unknown).
  * PONG payload: int16 RSSI and int8 SNR(quarter dB) of the PING as the
- *               responder heard it, so one exchange measures both directions.
+ *               responder heard it, so one exchange measures both directions;
+ *               then (bare node and responder) the responder's noise floor
+ *               as -dBm (0 = unknown) and its battery as uint16 mV (0 =
+ *               unknown). Readers take the first 3 bytes from any PONG.
  * DATA payload: text.
  * CFG payload:  sf, bw, cr, dbm. The receiver answers CFG_ACK (same seq)
  *               with the OLD settings, then switches.

@@ -11,7 +11,12 @@
  * on SERCOM3 (lf_hal_i2c_samd21.c), the buttons straight from PORT, and
  * the USB serial port (m0/usb_samd21.c), which prints the same debug lines
  * when plugged in and keeps `make flash` hands-off. On battery nobody
- * reads the port and the lines are dropped. */
+ * reads the port and the lines are dropped.
+ *
+ * Every ping is logged to the M0's flash (m0/flashlog.c) with both ends'
+ * view of the link, both noise floors and both batteries, so a walk needs
+ * no Pi: `tools/link.py dump` downloads it afterwards. Over USB the
+ * handheld takes `log info`, `log dump` and `log clear`. */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdarg.h>
@@ -25,6 +30,7 @@
 #include "../lib/lf_radio/src/sh1107.h"
 #include "../lib/lf_radio/src/lc709203f.h"
 #include "../lib/lf_radio/src/samd21_regs.h"
+#include "flashlog.h"
 
 #if !defined(__arm__)
 #error "handheld is for the Feather M0 (needs the RAM for the 1 KB framebuffer)"
@@ -70,6 +76,9 @@ static uint8_t trying_default;                  /* lost: a turn on the defaults 
 /* last result */
 static int16_t here_rssi = 0, there_rssi = 0;
 static int8_t here_snr = 0, there_snr = 0;
+static uint8_t base_nf;                         /* -dBm, from the PONG; 0 unknown */
+static uint16_t base_mv;                        /* base battery, mV; 0 unknown */
+static uint8_t log_full;
 static uint32_t last_rtt, last_air;
 static uint8_t ok_bits[20], ok_pos, ok_n;       /* rolling window of results */
 
@@ -140,7 +149,9 @@ static void draw(void)
     char sn[8];
     snprintf(s, sizeof s, "snr %s  ok %d/%d", snr_str(here_snr, sn), window_ok(), ok_n);
     oled_text(0, 18, s, 1);
-    snprintf(s, sizeof s, "base %d dBm %s", there_rssi, snr_str(there_snr, sn));
+    if (base_mv) snprintf(s, sizeof s, "base %d %s %u.%02uV", there_rssi, snr_str(there_snr, sn),
+                          base_mv / 1000, (base_mv % 1000) / 10);
+    else snprintf(s, sizeof s, "base %d dBm %s", there_rssi, snr_str(there_snr, sn));
     oled_text(0, 27, s, 1);
     snprintf(s, sizeof s, "rtt %lu nf %d #%u", (unsigned long)last_rtt, lf_radio_noise(), seq);
     oled_text(0, 36, s, 1);
@@ -155,7 +166,12 @@ static void draw(void)
         snprintf(s, sizeof s, "no gauge: step %d err %u", -gauge_rc, gauge_err);
     }
     oled_text(0, 47, s, 1);
-    oled_text(0, 56, status, 1);
+    if (status[0]) oled_text(0, 56, status, 1);
+    else {
+        if (log_full) snprintf(s, sizeof s, "LOG FULL");
+        else snprintf(s, sizeof s, "log %u/%u", flog_count(), flog_capacity());
+        oled_text(0, 56, s, 1);
+    }
     oled_show();
 }
 
@@ -221,11 +237,34 @@ static void change_cfg(uint8_t sf, int8_t dbm)
     set_status("base didn't answer");
 }
 
+static void log_ping(uint8_t s, int ok)
+{
+    flog_rec r;
+    memset(&r, 0, sizeof r);
+    r.t_ms = lf_hal_millis();
+    r.seq = s;
+    r.flags = (uint8_t)((ok ? FLOG_OK : 0) | (cfg.sf << 4));
+    r.dbm = cfg.tx_dbm;
+    if (ok) {
+        r.hand_rssi = (uint8_t)-here_rssi;
+        r.hand_snr = here_snr;
+        r.base_rssi = (uint8_t)-there_rssi;
+        r.base_snr = there_snr;
+        r.base_nf = base_nf;
+        r.base_v20 = (uint8_t)(base_mv / 20);
+    }
+    r.hand_nf = (uint8_t)(lf_radio_noise() ? -lf_radio_noise() : 0);
+    r.batt = (uint8_t)(have_gauge ? batt_pm / 10 : 0xFF);
+    r.mark = mark;
+    if (flog_add(&r) < 0) log_full = 1;
+}
+
 static void ping_once(void)
 {
     uint8_t pl[16], reply[8];
     lf_rx_info info;
     uint32_t t0 = lf_hal_millis(), air;
+    int n;
     if (!++seq) ++seq;
     pl[0] = (uint8_t)t0; pl[1] = (uint8_t)(t0 >> 8); pl[2] = (uint8_t)(t0 >> 16); pl[3] = (uint8_t)(t0 >> 24);
     pl[4] = LF_STATE_MAGIC;
@@ -236,22 +275,78 @@ static void ping_once(void)
     pl[10] = (uint8_t)(lf_radio_noise() ? -lf_radio_noise() : 0);
     air = send_pkt(LF_PING, seq, pl, 11);
     last_air = air;
-    if (wait_reply(LF_PONG, seq, 3 * air + 200, reply, &info) >= 3) {
+    n = wait_reply(LF_PONG, seq, 3 * air + 200, reply, &info);
+    if (n >= 3) {
         last_rtt = lf_hal_millis() - t0;
         here_rssi = info.rssi_dbm;
         here_snr = info.snr_q4;
         there_rssi = (int16_t)(reply[0] | (reply[1] << 8));
         there_snr = (int8_t)reply[2];
+        if (n >= 6) {                           /* the base's noise floor and battery */
+            base_nf = reply[3];
+            base_mv = (uint16_t)(reply[4] | (reply[5] << 8));
+        }
         last_pong_ms = lf_hal_millis();
         trying_default = 0;
         record(1);
+        log_ping(seq, 1);
         if (!strncmp(status, "no reply", 8) || !strncmp(status, "starting", 8)) set_status("");
         outf("pong seq=%u rtt=%lu rssi=%d far_rssi=%d\n", seq,
              (unsigned long)last_rtt, here_rssi, there_rssi);
     } else {
         record(0);
+        log_ping(seq, 0);
         set_status("no reply");
         outf("lost seq=%u\n", seq);
+    }
+}
+
+/* Commands over USB, one per line: log info | log dump | log clear.
+ * A dump is one line per record, raw values in flog_rec order after the
+ * record's index (tools/link.py dump turns them into a CSV):
+ *   r <i> <t_ms> <seq> <flags> <dbm> <hand_rssi> <hand_snr> <base_rssi>
+ *     <base_snr> <hand_nf> <base_nf> <batt> <mark> <base_v20>
+ * then "log end n=<records> now=<ms>" (now lets the host put clock times
+ * on the running session). */
+static void command(const char *c)
+{
+    if (!strcmp(c, "log info")) {
+        outf("log n=%u cap=%u full=%u\n", flog_count(), flog_capacity(), log_full);
+    } else if (!strcmp(c, "log dump")) {
+        uint16_t n = flog_count(), got = 0;
+        flog_flush();
+        for (uint16_t i = 0; i < n; i++) {
+            const flog_rec *r = flog_get(i);
+            if (!r || r->flags == 0xFF) continue;
+            outf("r %u %lu %u %u %d %u %d %u %d %u %u %u %u %u\n", i, (unsigned long)r->t_ms,
+                 r->seq, r->flags, r->dbm, r->hand_rssi, r->hand_snr, r->base_rssi,
+                 r->base_snr, r->hand_nf, r->base_nf, r->batt, r->mark, r->base_v20);
+            got++;
+        }
+        outf("log end n=%u now=%lu\n", got, (unsigned long)lf_hal_millis());
+    } else if (!strcmp(c, "log clear")) {
+        set_status("clearing log...");
+        draw();
+        flog_clear();
+        log_full = 0;
+        set_status("log cleared");
+        outf("log cleared n=%u\n", flog_count());
+    } else {
+        outf("err commands: log info | log dump | log clear\n");
+    }
+}
+
+static void usb_poll(void)
+{
+    static char line[24];
+    static uint8_t len;
+    int ch;
+    while ((ch = usb_cdc_getc()) >= 0) {
+        if (ch == '\r' || ch == '\n') {
+            if (len) { line[len] = 0; command(line); len = 0; }
+        } else if (len < sizeof line - 1) {
+            line[len++] = (char)ch;
+        }
     }
 }
 
@@ -333,6 +428,7 @@ int main(void)
     board_init();
     usb_init();
     buttons_init();
+    flog_init();
 
     lf_i2c_begin();
     have_oled = oled_init(OLED_ADDR) == 0;
@@ -364,6 +460,7 @@ int main(void)
         uint32_t interval = 1000;
         buttons_poll();
         lf_radio_noise_poll();
+        usb_poll();
         if (pending) {
             uint8_t act = pending;
             pending = 0;

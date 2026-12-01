@@ -652,13 +652,75 @@ air. bossac and avrdude are now only fallbacks (`make flash-bossac`,
 ours; the compilers and the two vendor bootloaders are what's left.
 
 
+## Part six: the base up a tree
+
+The 32u4 went into a zip bag on its LiPo, running the bare node, and up a
+paracord line thrown over a high branch (with a second line on the bottom
+to pull it down and stop it spinning): above the roof and the mound the
+window only just cleared. No Pi, so no log; readings from the handheld's
+screen.
+
+| where | setting | handheld hears | ok |
+|---|---|---|---|
+| where the link died the day before (~600 yd) | SF11, 10 dBm | -121 dBm, nf -111 | 20/20 |
+| 0.6 mi, the link fell back by itself | SF12, 17 dBm | -123 to -127 dBm | 20/20 |
+| ~0.7 mi, past the busy bridge | SF12, 17 dBm | -124 dBm, SNR -13 (base: -116, +4.2), nf -113 | 15/20 |
+| 0.8 mi, up out of a dip | SF12, 17 dBm | -111 to -114 dBm | 20/20 |
+| 0.9 mi | SF12, 17 dBm | -120 dBm | 19/20 |
+| 1.1 mi, top of a hill | SF12, 17 dBm | -123 to -128 dBm | 20/20 |
+
+Over the hilltop, about a body height down, everything was lost: the
+ground itself was in the way. 1.1 mi, against 600 yd from the window and
+400 from the desk, on the same radios and settings: height is what pays.
+
+What else it showed:
+- The new fallback did its job in the field: the link dropped, both ends
+  went to SF12 / 17 dBm on their own and found each other.
+- The handheld is now the weak end. Near the bridge the base heard it at
+  +4 dB SNR while it heard the base at -13: its noise floor out by the
+  roads (-111 to -113 dBm) is well above the desk's -115 to -117, and the
+  base up the tree is quieter still. (Part of the 8 dB gap in signal is
+  how the chip estimates RSSI below 0 dB SNR: from noise plus SNR.)
+- At the edge the walker's own body matters: 915 MHz is absorbed well by
+  people, and turning so the body was between the boards cost packets.
+  Held out and up, facing the base, antenna vertical, is the fair reading.
+- Terrain, not distance: 0.8 mi up out of a dip was 10 dB stronger than
+  0.7 mi down by the bridge.
+
+## Part seven: walks without the Pi
+
+The tree walk had no log: the base was off the Pi. So the handheld now
+keeps its own, and the base reports on itself.
+
+- **The base's telemetry.** The bare node and responder add their noise
+  floor and battery voltage to every PONG (bytes 4-7; a reader that only
+  knows the first three still works). The Feather 32u4 has a divider from
+  the LiPo to D9 (PB5, ADC12), read every 10 s with the AVcc reference.
+  The M0 has the same divider on D9, but the OLED wing's button A is there,
+  and the handheld has its fuel gauge instead.
+- **The handheld's log** (`m0/flashlog.c`): 16-byte records in the top
+  128 KB of the M0's flash, 8192 of them, one per ping: time, seq, settings,
+  both ends' RSSI and SNR, both noise floors, both batteries, the marker.
+  Records are gathered four to a 64-byte page and each page is programmed
+  once (NVMCTRL manual page writes: clear the page buffer, fill it by
+  writing to the flash addresses, WP, then invalidate the read cache). At
+  start-up the first unused page marks the end, and a session record
+  starts the new walk. The linker script now stops the program below
+  0x20000.
+- **Download**: `log dump` over USB prints one line per record;
+  `tools/link.py dump` turns it into a CSV with walk's columns plus the
+  base's noise floor and voltage, and clock times for the session still
+  running (the handheld reports its uptime at the end of the dump).
+
+Also: opening a port used to show lines saved up while it was closed, cut
+off mid-line where the buffer had filled. Both USB drivers now empty
+their send buffer when a terminal raises DTR.
+
 ## Next steps
 
-1. A walk logging both noise floors, to see where the handheld's extra
-   noise on the route comes from.
-2. An autonomous base: the 32u4 on its own LiPo, up a tree, reporting its
-   battery and noise floor in every PONG, with the handheld logging the walk
-   to its own flash for download afterwards.
-3. Range and settings: take one board outside and sweep SF and power.
-4. Decoding beyond our own packets: listen for other LoRa traffic around
+1. A logged walk with the base up the tree; then how long the base lasts
+   on its LiPo (the log has its voltage), and letting it sleep between
+   packets.
+2. Range and settings: take one board outside and sweep SF and power.
+3. Decoding beyond our own packets: listen for other LoRa traffic around
    915 MHz (LoRaWAN uses sync word `0x34`).

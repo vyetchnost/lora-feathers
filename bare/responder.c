@@ -16,6 +16,7 @@
 static const lf_lora_cfg cfg_default = LF_LORA_DEFAULT;
 static lf_lora_cfg cfg = LF_LORA_DEFAULT;
 static uint32_t last_heard;
+static uint16_t vbat_mv;
 
 static void apply(const lf_lora_cfg *c)
 {
@@ -41,8 +42,10 @@ static void handle(const uint8_t *b, const lf_rx_info *in)
         return;
     last_heard = lf_hal_millis();
     if (b[3] == LF_PING) {
-        uint8_t pl[3] = { (uint8_t)in->rssi_dbm, (uint8_t)(in->rssi_dbm >> 8), (uint8_t)in->snr_q4 };
-        reply(LF_PONG, b[2], pl, 3);
+        int16_t nf = lf_radio_noise();
+        uint8_t pl[6] = { (uint8_t)in->rssi_dbm, (uint8_t)(in->rssi_dbm >> 8), (uint8_t)in->snr_q4,
+                          (uint8_t)(nf ? -nf : 0), (uint8_t)vbat_mv, (uint8_t)(vbat_mv >> 8) };
+        reply(LF_PONG, b[2], pl, 6);
     } else if (b[3] == LF_CFG && in->len >= LF_HDR + 4) {
         lf_lora_cfg c = cfg;
         c.sf = b[4]; c.bw = b[5]; c.cr = b[6]; c.tx_dbm = (int8_t)b[7];
@@ -64,6 +67,12 @@ int main(void)
     for (;;) {
         uint8_t b[64];
         lf_rx_info in;
+        static uint32_t vbat_t;
+        if (!vbat_t || lf_hal_millis() - vbat_t > 10000) {
+            vbat_t = lf_hal_millis() | 1;
+            vbat_mv = board_vbat_mv();
+        }
+        lf_radio_noise_poll();
         if (lf_radio_rx_poll(b, sizeof b, &in) >= 0) handle(b, &in);
         /* off the defaults and nothing heard: the strongest setting */
         if ((cfg.sf != cfg_default.sf || cfg.tx_dbm != cfg_default.tx_dbm) &&

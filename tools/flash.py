@@ -286,7 +286,7 @@ def flash_m0(args, start, image):
     want = crc16_xmodem(image)
     if not args.verify:
         t0 = time.time()
-        print(f"   erasing from 0x{start:X}")
+        print(f"   erasing from 0x{start:X} (this also empties the handheld's walk log)")
         sb.erase_from(start)
         sb.write(start, image, bar(f"   writing {len(image)} bytes at 0x{start:X}"))
         print(f"   {time.time() - t0:.1f} s")

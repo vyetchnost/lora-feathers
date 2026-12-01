@@ -63,6 +63,12 @@
 #define NVMCTRL_INTFLAG_READY 0x01
 #define NVMCTRL_STATUS       REG16(0x41004018)
 #define NVMCTRL_ADDR         REG32(0x4100401C) /* in 16-bit words           */
+#define NVMCTRL_CMD_WP       0xA504u            /* write page from page buffer */
+#define NVMCTRL_CMD_PBC      0xA544u            /* clear the page buffer       */
+#define NVMCTRL_CMD_INVALL   0xA546u            /* invalidate the read cache   */
+#define NVMCTRL_CTRLB_MANW   (1u << 7)          /* page writes only on command */
+#define NVM_PAGE             64
+#define NVM_ROW              256
 
 /* NVMCTRL: flash wait states (22.8.2); 1 is needed above 24 MHz at 3.3 V */
 #define NVMCTRL_CTRLB        REG32(0x41004004)

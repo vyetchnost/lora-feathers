@@ -27,6 +27,7 @@
 static const lf_lora_cfg cfg_default = LF_LORA_DEFAULT;
 static lf_lora_cfg cfg = LF_LORA_DEFAULT;
 static uint32_t last_heard;
+static uint16_t vbat_mv;                        /* read every 10 s (32u4) */
 static uint8_t seq, cfg_ack_seq;
 static char line[72];
 static uint8_t line_len;
@@ -119,8 +120,10 @@ static uint8_t poll_radio(rx_event *ev)
     uint32_t pong_air = 0;
     last_heard = lf_hal_millis();
     if (type == LF_PING) {                      /* answer first, print after */
-        uint8_t pl[3] = { (uint8_t)in.rssi_dbm, (uint8_t)(in.rssi_dbm >> 8), (uint8_t)in.snr_q4 };
-        pong_air = send_pkt(LF_PONG, b[2], pl, 3);
+        int16_t nf = lf_radio_noise();
+        uint8_t pl[6] = { (uint8_t)in.rssi_dbm, (uint8_t)(in.rssi_dbm >> 8), (uint8_t)in.snr_q4,
+                          (uint8_t)(nf ? -nf : 0), (uint8_t)vbat_mv, (uint8_t)(vbat_mv >> 8) };
+        pong_air = send_pkt(LF_PONG, b[2], pl, 6);
     } else if (type == LF_CFG && in.len >= LF_HDR + 4) {
         send_pkt(LF_CFG_ACK, b[2], 0, 0);
     }
@@ -235,6 +238,7 @@ static void command(char *c)
         apply(&n);
     } else if (!strcmp(c, "info") || !*c) {
         print_cfg();
+        outf("info vbat=%u nf=%d\n", board_vbat_mv(), lf_radio_noise());
     } else {
         out("err commands: ping n ms [len] | send text | cfg|rcfg sf bw cr dbm | info\n");
     }
@@ -253,7 +257,12 @@ int main(void)
     }
     apply(&cfg_default);
     for (;;) {
+        static uint32_t vbat_t;
         int ch;
+        if (!vbat_t || lf_hal_millis() - vbat_t > 10000) {
+            vbat_t = lf_hal_millis() | 1;
+            vbat_mv = board_vbat_mv();
+        }
         poll_radio(0);
         if (!is_default() && !is_fallback() && lf_hal_millis() - last_heard > LF_REVERT_MS) {
             lf_lora_cfg c = cfg_default;

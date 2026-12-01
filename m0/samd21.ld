@@ -3,7 +3,7 @@
  * 0x2000 and never touch it. RAM 32 KB; the stack grows down from the top. */
 MEMORY
 {
-    FLASH (rx)  : ORIGIN = 0x00002000, LENGTH = 256K - 8K
+    FLASH (rx)  : ORIGIN = 0x00002000, LENGTH = 128K - 8K   /* above: the handheld's log */
     RAM   (rwx) : ORIGIN = 0x20000000, LENGTH = 32K
 }
 
