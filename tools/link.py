@@ -207,9 +207,19 @@ def dump(boards, base, clear):
             return True
         return False
     print("downloading the handheld's log...")
-    t_dump = time.time()
-    b.send("log dump")
-    pump([b], on_line, timeout=180, echo=False)
+    for attempt in range(3):
+        rows.clear()
+        end.clear()
+        t_dump = time.time()
+        b.send("log dump")
+        seen, idle = 0, 0
+        while not end and idle < 9:             # give up after 9 s with nothing new
+            pump([b], on_line, timeout=3, echo=False)
+            idle = 0 if len(rows) > seen else idle + 3
+            seen = len(rows)
+        if end:
+            break
+        print(f"  the log stopped after {len(rows)} records; asking again")
     if not end:
         sys.exit(f"no end of log after {len(rows)} records (is the handheld running bare/handheld?)")
     n = int(end.get("n", -1))

@@ -116,7 +116,7 @@ static void configure_cdc(void)
  * It runs from RAM: placed in .data, copied there at start-up, called with
  * a long call. Interrupts go off first, since the vector table is about to
  * vanish. */
-__attribute__((section(".data.ramfunc"), noinline, long_call))
+__attribute__((section(".ramfunc"), noinline, long_call))
 static void enter_bootloader(void)
 {
     __asm volatile ("cpsid i" ::: "memory");

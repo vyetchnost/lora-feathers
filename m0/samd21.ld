@@ -28,6 +28,7 @@ SECTIONS
     {
         . = ALIGN(4);
         _sdata = .;
+        *(.ramfunc*)        /* code that runs from RAM, copied with .data */
         *(.data*)
         . = ALIGN(4);
         _edata = .;
