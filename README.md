@@ -83,7 +83,11 @@ tools/link.py ping -n 20                 # same host tools as the Arduino builds
 tools/link.py sweep --sf 7,9,11 --dbm 2,10 -n 5
 ```
 
-`flash` uses the 1200-baud reset, so no buttons are needed while a `node`
+`flash` uses our own flasher, `tools/flash.py`, which talks to the
+bootloaders directly (SAM-BA on the M0, AVR109 on the 32u4) instead of
+bossac and avrdude; `make flash-bossac` / `flash-avrdude` are the old way.
+`tools/flash.py m0 --info` identifies a board without writing anything.
+It uses the 1200-baud reset, so no buttons are needed while a `node`
 build is running. After a `responder` build (no USB), press reset once
 (32u4) or double-tap it (M0) and flash straight away.
 

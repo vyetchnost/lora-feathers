@@ -48,7 +48,11 @@ build/$(APP).elf: $(SRCS) $(wildcard $(LIB)/*.h) $(ROOT)/bare/board.h $(ROOT)/ba
 build/$(APP).hex: build/$(APP).elf
 	$(OBJCOPY) -O ihex -R .eeprom $< $@
 
+# our own flasher (tools/flash.py, AVR109); flash-avrdude is the old way
 flash: build/$(APP).hex
+	python3 $(ROOT)/tools/flash.py 32u4 $<
+
+flash-avrdude: build/$(APP).hex
 	@P="$(find_port)"; if [ -n "$$P" ]; then \
 	    echo "== 1200-baud reset on $$P"; stty -F /dev/serial/by-id/$$P 1200 2>/dev/null || true; fi
 	@echo "== waiting for the bootloader (press reset now if nothing happens)"; \
@@ -62,4 +66,4 @@ flash: build/$(APP).hex
 clean:
 	rm -rf build
 
-.PHONY: all flash clean
+.PHONY: all flash flash-avrdude clean

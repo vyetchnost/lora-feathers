@@ -5,7 +5,8 @@
 #   make -C m0                     build build/responder.bin
 #   make -C m0 APP=node flash       the bare-metal node, with our USB serial
 #   make -C m0 APP=handheld flash   the handheld (OLED wing + fuel gauge)
-#   make -C m0 APP=responder flash  upload with bossac (1200-baud reset first)
+#   make -C m0 APP=responder flash  upload with tools/flash.py (1200-baud reset first)
+#   make -C m0 flash-bossac         the same with bossac
 #
 # Once a bare-metal build is on the board it has no USB serial port, so
 # there's nothing to send the 1200-baud reset to: double-tap the reset
@@ -45,7 +46,11 @@ build/$(APP).elf: $(SRCS) samd21.ld $(wildcard $(LIB)/*.h) $(ROOT)/bare/board.h 
 build/$(APP).bin: build/$(APP).elf
 	$(OBJCOPY) -O binary $< $@
 
+# our own flasher (tools/flash.py, SAM-BA); flash-bossac is the old way
 flash: build/$(APP).bin
+	python3 $(ROOT)/tools/flash.py m0 $<
+
+flash-bossac: build/$(APP).bin
 	@test -n "$(BOSSAC)" || { echo "bossac not found: run tools/setup.sh"; exit 1; }
 	@if [ -n "$(PORT)" ] && [ -e "$(PORT)" ]; then \
 	    echo "== 1200-baud reset on $(PORT)"; stty -F $(PORT) 1200 2>/dev/null || true; sleep 2; fi
@@ -57,4 +62,4 @@ flash: build/$(APP).bin
 clean:
 	rm -rf build
 
-.PHONY: all flash clean
+.PHONY: all flash flash-bossac clean

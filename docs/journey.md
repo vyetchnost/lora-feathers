@@ -619,6 +619,24 @@ own noise; it must be out on the route (other 915 MHz transmitters near the
 street, such as utility meters, would do it). The next walk logs both noise
 floors and should say.
 
+### Step 5: our own flasher
+
+`tools/flash.py` replaces bossac and avrdude, standard library only. On
+the M0 it drives the SAM-BA monitor in the bootloader: `N#` for binary
+replies, `V#` (which must say `[Arduino:XYZ]`), `X` to erase from 0x2000,
+`S` to load 4 KB at a time into RAM at 0x20004000, `Y` to copy it to flash,
+`Z` for a CRC-16 of what landed, and a write to AIRCR to reset. On the
+32u4 it speaks AVR109 to Caterina: `S`, `s`, `b` to identify, `A` and `B`
+to write 128-byte pages (Caterina erases each as it goes), `g` to read
+back, `E` to start the program. It refuses images that would reach either
+bootloader (below 0x2000 on the M0, from 0x7000 on the 32u4).
+
+Before the boards saw it, it was run against two small bootloader
+simulators on pseudo-terminals, written from the same reading of the
+protocols, which checks the tool's own framing and bookkeeping but not
+that reading.
+
+
 ## Next steps
 
 1. Raise the base station's antenna (a window, an upstairs room) and walk
