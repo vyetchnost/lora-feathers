@@ -645,16 +645,20 @@ shifted every later reply by one byte, which showed as a chip ID of
 starting with the ID's last byte, 0x10. With both fixed: 13 KB written and
 CRC-checked in about a second, and the handheld back up.
 
+The 32u4 side worked on its first run against the real Caterina: 11 KB in
+87 pages written and read back in 0.9 s, and the node straight back on the
+air. bossac and avrdude are now only fallbacks (`make flash-bossac`,
+`flash-avrdude`). What runs on the boards and what puts it there is all
+ours; the compilers and the two vendor bootloaders are what's left.
+
 
 ## Next steps
 
-1. Raise the base station's antenna (a window, an upstairs room) and walk
-   the same route: height should buy back much of the terrain loss. The M0
-   away from the Pi's USB noise.
-2. A walk logging both noise floors, to see where the handheld's extra
+1. A walk logging both noise floors, to see where the handheld's extra
    noise on the route comes from.
-3. Our own flashing: drive the bootloaders' protocols (SAM-BA, AVR109) from
-   a Python tool instead of bossac/avrdude.
-4. Range and settings: take one board outside and sweep SF and power.
-5. Decoding beyond our own packets: listen for other LoRa traffic around
+2. An autonomous base: the 32u4 on its own LiPo, up a tree, reporting its
+   battery and noise floor in every PONG, with the handheld logging the walk
+   to its own flash for download afterwards.
+3. Range and settings: take one board outside and sweep SF and power.
+4. Decoding beyond our own packets: listen for other LoRa traffic around
    915 MHz (LoRaWAN uses sync word `0x34`).
