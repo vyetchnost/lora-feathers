@@ -86,6 +86,7 @@ static uint8_t ok_bits[20], ok_pos, ok_n;       /* rolling window of results */
 static uint16_t batt_mv, batt_pm;               /* mV, 0.1 % */
 static uint32_t est_t0; static uint16_t est_pm0;/* start of the discharge estimate */
 static char status[26] = "starting";
+#define STATUS_MS 5000
 
 /* SNR in quarter dB as "+9.2" (no float printf in the M0's newlib-nano). */
 static const char *snr_str(int8_t q4, char *out)
@@ -166,6 +167,17 @@ static void draw(void)
         snprintf(s, sizeof s, "no gauge: step %d err %u", -gauge_rc, gauge_err);
     }
     oled_text(0, 47, s, 1);
+    /* A message shows for STATUS_MS, then the log count is back; "lost"
+     * and "no reply" stay until a PONG clears them. Messages written
+     * straight into status[] are caught by comparing with the last one. */
+    {
+        static char shown[sizeof status];
+        static uint32_t since;
+        if (strcmp(shown, status)) { strcpy(shown, status); since = lf_hal_millis(); }
+        if (status[0] && strncmp(status, "lost", 4) && strncmp(status, "no reply", 8) &&
+            lf_hal_millis() - since > STATUS_MS)
+            status[0] = shown[0] = 0;
+    }
     if (status[0]) oled_text(0, 56, status, 1);
     else {
         if (log_full) snprintf(s, sizeof s, "LOG FULL");
@@ -290,7 +302,8 @@ static void ping_once(void)
         trying_default = 0;
         record(1);
         log_ping(seq, 1);
-        if (!strncmp(status, "no reply", 8) || !strncmp(status, "starting", 8)) set_status("");
+        if (!strncmp(status, "no reply", 8) || !strncmp(status, "starting", 8) ||
+            !strncmp(status, "lost", 4)) set_status("");
         outf("pong seq=%u rtt=%lu rssi=%d far_rssi=%d\n", seq,
              (unsigned long)last_rtt, here_rssi, there_rssi);
     } else {
