@@ -2,9 +2,11 @@
  * needs no Pi. One 16-byte record per ping, appended; downloaded over USB
  * with `tools/link.py dump`.
  *
- * The region is the top 128 KB of flash (0x20000-0x3FFFF), 8192 records:
- * about 2.3 hours at SF7 (a ping a second) and 9 at SF12. When it's full,
- * logging stops; `log clear` (or `tools/link.py dump --clear`) empties it.
+ * The region is the top 128 KB of flash (0x20000-0x3FFFF), a ring of
+ * about 8180 records (one 16-record row is always kept erased): the last
+ * 2.3 hours or so at SF7 (a ping a second), 9 at SF12. When it wraps, the
+ * oldest records go, 16 at a time. `log clear` (or `tools/link.py dump
+ * --clear`) empties it.
  * Reflashing the M0 also empties it: the bootloader erases everything from
  * 0x2000 up, so download first. */
 #ifndef FLASHLOG_H
@@ -31,10 +33,10 @@ typedef struct {
 #define FLOG_SESSION 0x02
 
 void     flog_init(void);               /* find the end, start a session  */
-int      flog_add(const flog_rec *r);   /* 0 ok, -1 full                  */
+int      flog_add(const flog_rec *r);   /* 0 (a ring: it never fills up)   */
 void     flog_flush(void);              /* write a partly filled page out */
 uint16_t flog_count(void);              /* records, sessions included     */
-uint16_t flog_capacity(void);
-const flog_rec *flog_get(uint16_t i);   /* includes the unwritten tail    */
+uint16_t flog_capacity(void);           /* at least this many are kept     */
+const flog_rec *flog_get(uint16_t i);   /* from the oldest; includes the unwritten tail */
 void     flog_clear(void);              /* erase the region (~3 s)        */
 #endif

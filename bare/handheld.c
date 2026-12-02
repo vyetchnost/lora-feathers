@@ -78,7 +78,6 @@ static int16_t here_rssi = 0, there_rssi = 0;
 static int8_t here_snr = 0, there_snr = 0;
 static uint8_t base_nf;                         /* -dBm, from the PONG; 0 unknown */
 static uint16_t base_mv;                        /* base battery, mV; 0 unknown */
-static uint8_t log_full;
 static uint32_t last_rtt, last_air;
 static uint8_t ok_bits[20], ok_pos, ok_n;       /* rolling window of results */
 
@@ -180,7 +179,7 @@ static void draw(void)
     }
     if (status[0]) oled_text(0, 56, status, 1);
     else {
-        if (log_full) snprintf(s, sizeof s, "LOG FULL");
+        if (flog_count() >= flog_capacity()) snprintf(s, sizeof s, "log rolling %u", flog_count());
         else snprintf(s, sizeof s, "log %u/%u", flog_count(), flog_capacity());
         oled_text(0, 56, s, 1);
     }
@@ -268,7 +267,7 @@ static void log_ping(uint8_t s, int ok)
     r.hand_nf = (uint8_t)(lf_radio_noise() ? -lf_radio_noise() : 0);
     r.batt = (uint8_t)(have_gauge ? batt_pm / 10 : 0xFF);
     r.mark = mark;
-    if (flog_add(&r) < 0) log_full = 1;
+    flog_add(&r);
 }
 
 static void ping_once(void)
@@ -324,7 +323,8 @@ static void ping_once(void)
 static void command(const char *c)
 {
     if (!strcmp(c, "log info")) {
-        outf("log n=%u cap=%u full=%u\n", flog_count(), flog_capacity(), log_full);
+        outf("log n=%u cap=%u rolling=%u\n", flog_count(), flog_capacity(),
+             flog_count() >= flog_capacity());
     } else if (!strcmp(c, "log dump")) {
         uint16_t n = flog_count(), got = 0;
         flog_flush();
@@ -341,7 +341,6 @@ static void command(const char *c)
         set_status("clearing log...");
         draw();
         flog_clear();
-        log_full = 0;
         set_status("log cleared");
         outf("log cleared n=%u\n", flog_count());
     } else {

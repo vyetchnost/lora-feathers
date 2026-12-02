@@ -103,8 +103,10 @@ tools/link.py dump            # logs/<time>-dump.csv, one row per ping
 tools/link.py dump --clear    # the same, then empty the log
 ```
 
-About 8000 pings fit (2.3 h at SF7, 9 h at SF12); the screen's bottom line
-shows the count. Reflashing the M0 empties the log, so download first.
+The log is a ring of about 8000 pings (2.3 h at SF7, 9 h at SF12): when it
+wraps, the oldest go first, so it always holds the latest walk. The
+screen's bottom line shows the count ("log rolling" once it has wrapped).
+Reflashing the M0 empties the log, so download first.
 
 ## Docs
 

@@ -707,6 +707,15 @@ keeps its own, and the base reports on itself.
   start-up the first unused page marks the end, and a session record
   starts the new walk. The linker script now stops the program below
   0x20000.
+- **A ring, not a fill-and-stop:** whenever the write position finishes
+  a 256-byte row, the next row is erased, dropping the oldest 16 records
+  once the log has wrapped. The erased row is always just ahead of the
+  newest page, which is how a restart finds its place: newest just before
+  the gap, oldest just after. Tested on the host first against a fake
+  NVM controller (wrapping, restarts, early page writes, upgrading from a
+  full old-style log, never programming a page twice without an erase);
+  the first version lost the oldest pointer when the write position
+  reached its row and briefly read "empty".
 - **Download**: `log dump` over USB prints one line per record;
   `tools/link.py dump` turns it into a CSV with walk's columns plus the
   base's noise floor and voltage, and clock times for the session still
