@@ -30,7 +30,7 @@ SRCS  := startup.c board.c usb_samd21.c $(ROOT)/bare/usb_desc.c \
          $(LIB)/lf_radio.c $(LIB)/lf_hal_samd21.c $(ROOT)/bare/$(APP).c
 # the handheld's I2C, OLED and fuel gauge drivers (unused code is dropped
 # by --gc-sections in the other apps)
-SRCS  += $(LIB)/lf_hal_i2c_samd21.c $(LIB)/sh1107.c $(LIB)/lc709203f.c flashlog.c
+SRCS  += $(LIB)/lf_hal_i2c_samd21.c $(LIB)/sh1107.c $(LIB)/lc709203f.c flashlog.c $(ROOT)/bare/meshtastic.c
 CFLAGS := -mcpu=cortex-m0plus -mthumb -Os -g -std=gnu99 -Wall -Wextra \
           -ffunction-sections -fdata-sections -I$(LIB) -I$(ROOT)/bare
 LDFLAGS := -nostartfiles -T samd21.ld -Wl,--gc-sections -Wl,-Map=build/$(APP).map \

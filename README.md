@@ -117,8 +117,9 @@ never transmits. Button A steps through the views:
 |---|---|
 | SPECTRUM | RSSI across 902.2-927.6 MHz, 200 kHz a column, with falling peaks (B clears) |
 | OURS | our own link: 915.0 MHz, SF7, 125 kHz, sync 0x12 |
-| MESH LF / LT / MF | Meshtastic LongFast 906.875 / Long Turbo 908.750 / MediumFast 913.125 MHz; sender, destination, hops |
-| LORAWAN | US915 sub-band 2 uplinks, hunted with channel activity detection over 8 channels x SF7-10; type, device address, frame counter |
+| MESH LF / LT / MF | Meshtastic LongFast 906.875 / Long Turbo 908.750 / MediumFast 913.125 MHz; sender, destination, hops; on the default channel (published key) also decrypted: text, node names, telemetry, message kind (positions without coordinates) |
+| LW UP | LoRaWAN US915 sub-band 2 uplinks, hunted with channel activity detection over 8 channels x SF7-10; type, device address, frame counter |
+| LW DOWN | LoRaWAN downlinks from gateways: 923.3-927.5 MHz, 500 kHz, SF7-12, inverted chirps, hunted the same way |
 
 In the listening views B clears the list and C pauses. Every packet also
 goes out over USB as a `pkt ...` line with the raw bytes in hex
