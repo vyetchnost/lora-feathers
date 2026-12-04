@@ -87,7 +87,7 @@ static uint8_t view, paused, have_oled;
 static void outf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 static void outf(const char *fmt, ...)
 {
-    char b[96];
+    char b[192];                                /* the longest line is ~130 */
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(b, sizeof b, fmt, ap);
