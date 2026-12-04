@@ -193,3 +193,42 @@ int16_t lf_radio_noise(void)
 {
     return (int16_t)((noise_q4 - 8) / 16);      /* round (negative values) */
 }
+
+/* ---------------------------------------------------------------- scanning */
+
+void lf_radio_retune(const lf_lora_cfg *c)
+{
+    static const uint32_t bw_hz[] = { 7800, 10400, 15600, 20800, 31250,
+                                      41700, 62500, 125000, 250000, 500000 };
+    uint32_t frf = (uint32_t)(((uint64_t)c->freq_hz << 19) / SX127X_FXOSC);
+    uint32_t ts_us = (uint32_t)(((uint64_t)1000000 << c->sf) / bw_hz[c->bw]);
+    set_mode(MODE_STDBY);
+    lf_radio_write(REG_FRF_MSB, (uint8_t)(frf >> 16));
+    lf_radio_write(REG_FRF_MID, (uint8_t)(frf >> 8));
+    lf_radio_write(REG_FRF_LSB, (uint8_t)frf);
+    lf_radio_write(REG_MODEM_CONFIG_1, (uint8_t)((c->bw << 4) | (c->cr << 1)));
+    lf_radio_write(REG_MODEM_CONFIG_2, (uint8_t)((c->sf << 4) | 0x04));
+    lf_radio_write(REG_MODEM_CONFIG_3, (uint8_t)(0x04 | (ts_us > 16000 ? 0x08 : 0)));
+    lf_radio_write(REG_PREAMBLE_MSB, (uint8_t)(c->preamble >> 8));
+    lf_radio_write(REG_PREAMBLE_LSB, (uint8_t)c->preamble);
+    lf_radio_write(REG_SYNC_WORD, c->sync_word);
+}
+
+int16_t lf_radio_rssi_now(void)
+{
+    return (int16_t)(-157 + lf_radio_read(REG_RSSI_VALUE));    /* HF port */
+}
+
+int lf_radio_cad(void)
+{
+    uint32_t t0;
+    uint8_t f;
+    set_mode(MODE_STDBY);
+    lf_radio_write(REG_IRQ_FLAGS, 0xFF);
+    set_mode(MODE_CAD);
+    t0 = lf_hal_millis();
+    while (!((f = lf_radio_read(REG_IRQ_FLAGS)) & IRQ_CAD_DONE))
+        if (lf_hal_millis() - t0 > 50) { set_mode(MODE_STDBY); return -1; }
+    lf_radio_write(REG_IRQ_FLAGS, 0xFF);
+    return (f & IRQ_CAD_DETECTED) ? 1 : 0;
+}

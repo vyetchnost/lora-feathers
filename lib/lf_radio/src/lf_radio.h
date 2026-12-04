@@ -51,6 +51,17 @@ int      lf_radio_rx_poll(uint8_t *buf, uint8_t max, lf_rx_info *info); /* -1: n
 void     lf_radio_noise_poll(void);
 int16_t  lf_radio_noise(void);
 
+/* For scanning. lf_radio_retune changes frequency and modem settings in
+ * standby, without lf_radio_lora's sleep and 10 ms wait (the chip must be
+ * in LoRa mode already, i.e. after one lf_radio_lora); start receiving
+ * again afterwards. lf_radio_rssi_now: the channel's RSSI this moment, in
+ * dBm, while receiving. lf_radio_cad: one channel activity detection
+ * (about 2^SF+32 chips) on the current settings; 1 a LoRa preamble is
+ * there, 0 not, -1 the chip didn't finish; leaves the chip in standby. */
+void     lf_radio_retune(const lf_lora_cfg *cfg);
+int16_t  lf_radio_rssi_now(void);
+int      lf_radio_cad(void);
+
 #ifdef __cplusplus
 }
 #endif

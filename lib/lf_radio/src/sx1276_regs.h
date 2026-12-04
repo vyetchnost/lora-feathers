@@ -43,6 +43,7 @@
 #define MODE_TX                  0x03
 #define MODE_RX_CONTINUOUS       0x05
 #define MODE_RX_SINGLE           0x06
+#define MODE_CAD                 0x07
 
 /* RegIrqFlags */
 #define IRQ_RX_TIMEOUT           0x80
@@ -50,6 +51,8 @@
 #define IRQ_PAYLOAD_CRC_ERROR    0x20
 #define IRQ_VALID_HEADER         0x10
 #define IRQ_TX_DONE              0x08
+#define IRQ_CAD_DONE             0x04
+#define IRQ_CAD_DETECTED         0x01
 
 #define SX1276_VERSION           0x12   /* silicon revision RegVersion reads */
 #define SX127X_FXOSC             32000000UL

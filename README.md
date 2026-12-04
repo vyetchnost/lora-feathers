@@ -108,6 +108,23 @@ wraps, the oldest go first, so it always holds the latest walk. The
 screen's bottom line shows the count ("log rolling" once it has wrapped).
 Reflashing the M0 empties the log, so download first.
 
+## Scanner (listen only)
+
+`make -C m0 APP=scan flash` turns the handheld into a 915 MHz listener; it
+never transmits. Button A steps through the views:
+
+| view | what it does |
+|---|---|
+| SPECTRUM | RSSI across 902.2-927.6 MHz, 200 kHz a column, with falling peaks (B clears) |
+| OURS | our own link: 915.0 MHz, SF7, 125 kHz, sync 0x12 |
+| MESH LF / LT / MF | Meshtastic LongFast 906.875 / Long Turbo 908.750 / MediumFast 913.125 MHz; sender, destination, hops |
+| LORAWAN | US915 sub-band 2 uplinks, hunted with channel activity detection over 8 channels x SF7-10; type, device address, frame counter |
+
+In the listening views B clears the list and C pauses. Every packet also
+goes out over USB as a `pkt ...` line with the raw bytes in hex
+(`tools/lf monitor m0`). `make -C m0 APP=handheld flash` puts the handheld
+back (and empties its walk log).
+
 ## Docs
 
 `docs/journey.md`: how it went, what broke, measurements.
