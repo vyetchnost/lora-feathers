@@ -725,6 +725,42 @@ Also: opening a port used to show lines saved up while it was closed, cut
 off mid-line where the buffer had filled. Both USB drivers now empty
 their send buffer when a terminal raises DTR.
 
+## Part eight: the scanner
+
+`bare/scan.c` turns the handheld into a listener that never transmits:
+a spectrum sweep of 902-928 MHz (RSSI per 200 kHz column, with falling
+peaks), our own channel, three Meshtastic presets (LongFast, Long Turbo,
+MediumFast), and LoRaWAN uplinks and downlinks, which are hunted with
+channel activity detection over 32 and 48 channel/SF pairs because a
+single receiver parked on one channel misses most of them.
+
+- **The spectrum** showed a pair of columns at 924.5 MHz, a LoRaWAN
+  downlink channel (500 kHz wide), so a gateway nearby; staircases of
+  falling peaks from something hopping across the band; and how much
+  noise a phone held close adds.
+- **Meshtastic's header** is sent in the clear for relaying: destination,
+  sender, packet id, hop limit and hop start, channel hash, next hop,
+  relay node. Damaged packets often keep an intact header (it comes
+  first), so those are shown too, marked `?`.
+- **The default channel's key is published** ("AQ==", expanded to a fixed
+  16-byte key), so `bare/meshtastic.c` decrypts it: AES-128 in counter
+  mode (encryption only, ~1.5 KB, table S-box), counter block = packet id
+  (64-bit), sender, block counter; then a small protobuf reader for the
+  `Data` message and its port. It was checked first on the host against
+  six packets from the first capture (decrypted with Python's
+  `cryptography`) and four made-up ones. Positions are reported only as
+  "position".
+
+From the window, on USB, 09:15-11:00 on LongFast: 226 packets, 174 clean
+(-129 to -110 dBm, -19 to -3 dB SNR), about 80 nodes, 125 clean packets
+on the default channel and the rest over some 18 others. Everything came
+through two relays, whose relay bytes match decoded node names: a solar
+node ending 0x0e (the one node heard directly) and another ending 0xfa;
+behind them, 48 packets had come 5-7 hops. Decrypted: 67 positions, 20
+telemetry reports (four outdoor temperatures of 4.7-10.2 C, one indoor
+at 20.4 C, batteries from flat to mains), 20 node infos, 10 routing and
+5 store-and-forward packets, no text messages.
+
 ## Next steps
 
 1. A logged walk with the base up the tree; then how long the base lasts
